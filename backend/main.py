@@ -1541,6 +1541,7 @@ async def anime_schedule(day: str = Query("today")):
                     "day_name": day_name,
                     "poster": cover.get("large") or cover.get("medium") or "",
                     "poster_hd": cover.get("extraLarge") or cover.get("large") or "",
+                    "banner": (s.get("media") or {}).get("bannerImage") or "",
                     "type": _format_to_type(fmt),
                     "score": round(score / 10.0, 1) if score else 0.0,
                     "mal_id": s_mal,
