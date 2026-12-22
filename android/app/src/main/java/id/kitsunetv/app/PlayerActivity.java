@@ -200,6 +200,8 @@ public class PlayerActivity extends Activity {
     private View btnExoNext;
     private View btnExoPrev;
     private View btnExoPlayPause;
+    /** TV: true setelah Bawah dari bar waktu menaruh fokus di putar/jeda; Bawah berikutnya ke baris pil. */
+    private boolean downFromTimeBar;
     private View btnExoRew;
     private View btnExoFfwd;
     private View btnExoPip;
@@ -1763,6 +1765,7 @@ public class PlayerActivity extends Activity {
 
         playerView.setControllerVisibilityListener((PlayerView.ControllerVisibilityListener) visibility -> {
             boolean isVisible = (visibility == View.VISIBLE);
+            if (!isVisible) downFromTimeBar = false;
             boolean isLandscape = TvFocusHelper.isTv(this) || getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
             // Naikkan subtitle saat kontrol tampil supaya tidak menimpa seek bar & tombol bawah.
             if (tvSubtitles != null && !isEpisodeStripShown()) {
@@ -2677,6 +2680,7 @@ public class PlayerActivity extends Activity {
                     return true;
 
                 case KeyEvent.KEYCODE_DPAD_UP:
+                    downFromTimeBar = false;
                     if (TvFocusHelper.isTv(this)) {
                         showTopBarBriefly();
                         if (playerView != null) {
@@ -2782,7 +2786,7 @@ public class PlayerActivity extends Activity {
                         View curFocusDown = getCurrentFocus();
                         View timeBarDown = playerView != null ? playerView.findViewById(androidx.media3.ui.R.id.exo_progress) : null;
 
-                        // Urutan vertikal di layar: bilah atas -> tombol tengah -> seek bar -> tombol putar/jeda -> baris bawah.
+                        // Urutan vertikal di layar: bilah atas -> tombol tengah (putar/jeda) -> seek bar -> baris bawah.
                         boolean timeBarShown = timeBarDown != null && timeBarDown.getVisibility() == View.VISIBLE;
                         if (curFocusDown != null && (isSkipFocused || hasFocusOnTopBar || curFocusDown == btnPlayerBack)) {
                             if (btnExoPlayPause != null && btnExoPlayPause.getVisibility() == View.VISIBLE) {
@@ -2796,8 +2800,13 @@ public class PlayerActivity extends Activity {
                         }
 
                         if (isCenterRowFocused()) {
-                            // Dari tombol putar/jeda, Bawah melangkah ke baris bawah (pil nilai, CC, pengaturan).
-                            // Tidak balik ke seek bar di atasnya agar tidak memutar fokus ke atas.
+                            // Datang dari atas: turun ke bar waktu. Datang dari bar waktu: lanjut ke
+                            // baris pil, supaya fokus tidak bolak-balik antara putar/jeda dan bar waktu.
+                            if (timeBarShown && !downFromTimeBar) {
+                                timeBarDown.requestFocus();
+                                return true;
+                            }
+                            downFromTimeBar = false;
                             View bottom = firstBottomRowItem();
                             if (bottom != null) bottom.requestFocus();
                             return true;
@@ -2806,7 +2815,9 @@ public class PlayerActivity extends Activity {
                         if (curFocusDown != null && timeBarDown != null && (curFocusDown == timeBarDown || curFocusDown.getId() == androidx.media3.ui.R.id.exo_progress)) {
                             // Bawah dari bar waktu mendarat di tombol putar/jeda (sesuai nextFocusDown
                             // di setupBottomBarFocusChain), bukan di pil kualitas di ujung baris bawah.
+                            // Tombolnya ada di atas bar waktu; downFromTimeBar menjaga urutan berikutnya.
                             if (btnExoPlayPause != null && btnExoPlayPause.getVisibility() == View.VISIBLE && btnExoPlayPause.isEnabled()) {
+                                downFromTimeBar = true;
                                 btnExoPlayPause.requestFocus();
                                 return true;
                             }

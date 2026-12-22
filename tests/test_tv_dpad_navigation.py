@@ -177,11 +177,16 @@ def test_tv_player_dpad_down_from_time_bar_lands_on_play_pause():
     center_start = block.index("if (isCenterRowFocused()) {")
     time_bar_start = block.index("if (curFocusDown != null && timeBarDown != null")
     center_branch = block[center_start:time_bar_start]
-    time_bar_branch = block[time_bar_start:time_bar_start + 700]
+    time_bar_branch = block[time_bar_start:time_bar_start + 900]
 
-    # Baris tengah (putar/jeda) turun ke baris bawah, tidak balik ke seek bar di atasnya.
-    assert "firstBottomRowItem()" in center_branch
-    assert "timeBarDown.requestFocus()" not in center_branch
+    # Putar/jeda ada di atas bar waktu: datang dari atas turun ke bar waktu,
+    # datang dari bar waktu lanjut ke baris bawah (tidak bolak-balik).
+    assert "if (timeBarShown && !downFromTimeBar)" in center_branch
+    assert center_branch.index("timeBarDown.requestFocus()") < center_branch.index("firstBottomRowItem()")
+    assert "downFromTimeBar = true;" in time_bar_branch
+    # Penanda direset saat tombol Atas dan saat kontrol disembunyikan.
+    assert "case KeyEvent.KEYCODE_DPAD_UP:\n                    downFromTimeBar = false;" in content
+    assert "if (!isVisible) downFromTimeBar = false;" in content
 
     # Bar waktu turun ke tombol putar/jeda lebih dulu, pil kualitas hanya cadangan.
     pause_idx = time_bar_branch.index("btnExoPlayPause.requestFocus()")
