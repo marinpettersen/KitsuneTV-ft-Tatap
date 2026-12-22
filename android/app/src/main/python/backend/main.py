@@ -3069,7 +3069,7 @@ async def _get_validated_subtitle_cache(key: str, lang: str = "id", ttl: int = 7
             return None
         if (lang or "").lower() == "id":
             from api.translate import apply_universal_lexicon_id
-            hit = apply_universal_lexicon_id(hit)
+            hit = await asyncio.to_thread(apply_universal_lexicon_id, hit)
         return hit
     return None
 
@@ -3737,7 +3737,7 @@ async def _opensubtitles_merge_sub_job(
     # 3. Jika subtitle eksternal Bahasa Indonesia ditemukan, lakukan Smart Merge
     if ext_cues and target_lang == "id":
         # Jalankan Smart Scene Detector untuk kata ganti (saya vs aku)
-        ext_cues = automate_opensubtitles_pronouns(ext_cues, target_lang="id")
+        ext_cues = await asyncio.to_thread(automate_opensubtitles_pronouns, ext_cues, target_lang="id")
 
         offset = estimate_optimal_offset(builtin_cues, ext_cues) if builtin_cues else 0.0
         translated_gaps = {}
@@ -3753,7 +3753,8 @@ async def _opensubtitles_merge_sub_job(
                 except Exception:
                     pass
 
-        merged_cues, stats = merge_opensubtitles_with_builtin(
+        merged_cues, stats = await asyncio.to_thread(
+            merge_opensubtitles_with_builtin,
             builtin_cues=builtin_cues,
             os_cues=ext_cues,
             merge_mode="hybrid",
@@ -3905,7 +3906,7 @@ async def api_merge_external_subtitle(body: dict = None):
             return fail("File subtitle kosong atau tidak valid")
 
         if target_lang == "id":
-            ext_cues = automate_opensubtitles_pronouns(ext_cues, target_lang="id")
+            ext_cues = await asyncio.to_thread(automate_opensubtitles_pronouns, ext_cues, target_lang="id")
 
         builtin_cues = []
         if base_sub_url and base_sub_url.startswith("http"):
@@ -3928,7 +3929,8 @@ async def api_merge_external_subtitle(body: dict = None):
                 except Exception:
                     pass
 
-        merged_cues, stats = merge_opensubtitles_with_builtin(
+        merged_cues, stats = await asyncio.to_thread(
+            merge_opensubtitles_with_builtin,
             builtin_cues=builtin_cues,
             os_cues=ext_cues,
             merge_mode="hybrid",

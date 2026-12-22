@@ -2398,9 +2398,85 @@ _AIGTX_SMOOTH_RULES = [
 ]
 _GTXPLUS_SMOOTH_RULES = _AIGTX_SMOOTH_RULES
 
-_COMPILED_UNIVERSAL = [(_re.compile(pat, _re.IGNORECASE | _re.MULTILINE), repl) for pat, repl in _UNIVERSAL_FANSUB_RULES]
-_COMPILED_CASUAL = [(_re.compile(pat, _re.IGNORECASE), repl) for pat, repl in _CASUAL_FANSUB_RULES]
-_COMPILED_AIGTX_SMOOTH = [(_re.compile(pat, _re.IGNORECASE), repl) for pat, repl in _AIGTX_SMOOTH_RULES]
+try:
+    from re import _parser as _sre  # Python 3.11+
+except ImportError:
+    import sre_parse as _sre
+
+
+def _required_literals(items):
+    """Potongan teks (huruf kecil) yang salah satunya PASTI ada di setiap hasil cocok pola.
+    None berarti tidak bisa dipastikan, sehingga aturan selalu dijalankan."""
+    candidates, run = [], ""
+    for op, av in items:
+        if op is _sre.LITERAL and av < 128:
+            run += chr(av).lower()
+            continue
+        if run:
+            candidates.append({run})
+            run = ""
+        found = None
+        if op is _sre.SUBPATTERN:
+            found = _required_literals(av[3])
+        elif op in (_sre.MAX_REPEAT, _sre.MIN_REPEAT) and av[0] > 0:
+            found = _required_literals(av[2])
+        elif op is _sre.BRANCH:
+            branches = [_required_literals(b) for b in av[1]]
+            if all(branches):
+                found = set().union(*branches)
+        if found:
+            candidates.append(found)
+    if run:
+        candidates.append({run})
+    # Paling selektif: potongan terpendeknya paling panjang
+    return max(candidates, key=lambda c: min(map(len, c)), default=None)
+
+
+def _compile_rules(rules, flags):
+    return [(_re.compile(pat, flags), repl, _required_literals(_sre.parse(pat, flags))) for pat, repl in rules]
+
+
+def _fold(text: str) -> str:
+    # IGNORECASE menyamakan i/s dengan huruf non-ASCII ini, sedangkan str.lower() tidak
+    if not text.isascii():
+        text = text.replace("\u0130", "i").replace("\u0131", "i").replace("\u017f", "s")
+    return text.lower()
+
+
+def _replace_match(m, repl):
+    """Ganti hasil cocok dengan mengikuti kapitalisasi teks asal."""
+    if callable(repl):
+        return repl(m)
+    expanded = m.expand(repl) if "\\" in repl else repl
+    orig = m.group(0)
+    if orig and orig.islower():
+        words = expanded.split(" ")
+        lowered = [w if (w.isupper() and len(w) >= 2) else w.lower() for w in words]
+        return " ".join(lowered)
+    if orig and orig[0].isupper():
+        return expanded[0].upper() + expanded[1:]
+    return expanded
+
+
+def _apply_rules(text: str, rules) -> str:
+    """Jalankan aturan berurutan, lewati yang kata kuncinya tidak ada di teks."""
+    low = _fold(text)
+    for rx, repl, literals in rules:
+        if literals:
+            for lit in literals:
+                if lit in low:
+                    break
+            else:
+                continue
+        text, n = rx.subn(lambda m: _replace_match(m, repl), text)
+        if n:
+            low = _fold(text)
+    return text
+
+
+_COMPILED_UNIVERSAL = _compile_rules(_UNIVERSAL_FANSUB_RULES, _re.IGNORECASE | _re.MULTILINE)
+_COMPILED_CASUAL = _compile_rules(_CASUAL_FANSUB_RULES, _re.IGNORECASE)
+_COMPILED_AIGTX_SMOOTH = _compile_rules(_AIGTX_SMOOTH_RULES, _re.IGNORECASE)
 _COMPILED_GTXPLUS_SMOOTH = _COMPILED_AIGTX_SMOOTH
 
 _CASUAL_PRONOUN_RULES = [
@@ -2507,22 +2583,8 @@ def apply_universal_lexicon_id(text: str) -> str:
     if not text:
         return text
 
-    def _replace_match(m, repl):
-        if callable(repl):
-            return repl(m)
-        expanded = m.expand(repl) if "\\" in repl else repl
-        orig = m.group(0)
-        if orig and orig.islower():
-            words = expanded.split(" ")
-            lowered = [w if (w.isupper() and len(w) >= 2) else w.lower() for w in words]
-            return " ".join(lowered)
-        if orig and orig[0].isupper():
-            return expanded[0].upper() + expanded[1:]
-        return expanded
-
     result = text
-    for rx, repl in _COMPILED_UNIVERSAL:
-        result = rx.sub(lambda m, r=repl: _replace_match(m, r), result)
+    result = _apply_rules(result, _COMPILED_UNIVERSAL)
     return result
 
 
@@ -2531,29 +2593,14 @@ def _sanitize_fansub_id(text: str, force_formal: bool = False) -> str:
     if not text:
         return text
 
-    def _replace_match(m, repl):
-        if callable(repl):
-            return repl(m)
-        expanded = m.expand(repl) if "\\" in repl else repl
-        orig = m.group(0)
-        if orig and orig.islower():
-            words = expanded.split(" ")
-            lowered = [w if (w.isupper() and len(w) >= 2) else w.lower() for w in words]
-            return " ".join(lowered)
-        if orig and orig[0].isupper():
-            return expanded[0].upper() + expanded[1:]
-        return expanded
-
     result = text
     # 1. Jalankan koreksi universal
-    for rx, repl in _COMPILED_UNIVERSAL:
-        result = rx.sub(lambda m, r=repl: _replace_match(m, r), result)
+    result = _apply_rules(result, _COMPILED_UNIVERSAL)
 
     # 2. Jalankan normalisasi santai jika BUKAN adegan formal/kerajaan
     is_formal = force_formal or bool(_FORMAL_INDICATORS_RE.search(result))
     if not is_formal:
-        for rx, repl in _COMPILED_CASUAL:
-            result = rx.sub(lambda m, r=repl: _replace_match(m, r), result)
+        result = _apply_rules(result, _COMPILED_CASUAL)
 
     return result
 
@@ -2568,31 +2615,15 @@ def _sanitize_gtxplus_id(text: str, force_formal: bool = False) -> str:
     if not text:
         return text
 
-    def _replace_match(m, repl):
-        if callable(repl):
-            return repl(m)
-        expanded = m.expand(repl) if "\\" in repl else repl
-        orig = m.group(0)
-        if orig and orig.islower():
-            words = expanded.split(" ")
-            lowered = [w if (w.isupper() and len(w) >= 2) else w.lower() for w in words]
-            return " ".join(lowered)
-        if orig and orig[0].isupper():
-            return expanded[0].upper() + expanded[1:]
-        return expanded
-
     result = text
     # 1. Koreksi istilah anime & blunder terjemahan mesin (Universal Glossary)
-    for rx, repl in _COMPILED_UNIVERSAL:
-        result = rx.sub(lambda m, r=repl: _replace_match(m, r), result)
+    result = _apply_rules(result, _COMPILED_UNIVERSAL)
 
     # 2. Scene detector: formal vs casual
     is_formal = force_formal or bool(_FORMAL_INDICATORS_RE.search(result))
     if not is_formal:
-        for rx, repl in _COMPILED_CASUAL:
-            result = rx.sub(lambda m, r=repl: _replace_match(m, r), result)
-        for rx, repl in _COMPILED_GTXPLUS_SMOOTH:
-            result = rx.sub(lambda m, r=repl: _replace_match(m, r), result)
+        result = _apply_rules(result, _COMPILED_CASUAL)
+        result = _apply_rules(result, _COMPILED_GTXPLUS_SMOOTH)
 
     return result
 
@@ -3200,7 +3231,7 @@ async def call_gtx_translate(cues, src="en", tgt="id", timeout=20.0, mode="gtx+"
         raw_cues.append({"start": c["start"], "end": c["end"], "text": tr_text})
 
     if (tgt or "").lower() == "id":
-        return sanitize_cues_with_context(raw_cues, mode=mode, window=3)
+        return await _asyncio.to_thread(sanitize_cues_with_context, raw_cues, mode=mode, window=3)
     return raw_cues
 
 
