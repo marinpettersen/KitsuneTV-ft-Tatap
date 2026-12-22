@@ -78,9 +78,9 @@ def test_version_files_synchronized():
     assert m1 is not None, "README.md tidak memuat tautan kitsune-release-v*.apk"
     assert m2 is not None, "README.md tidak memuat tautan kitsune-tv-release-v*.apk"
     assert m1.group(1) == m2.group(1), f"Versi APK mobile ({m1.group(1)}) dan TV ({m2.group(1)}) di README.md tidak sama!"
-    from tools.bump_version import parse_semver, calculate_version_code
+    from tools.bump_version import parse_semver, is_release_ahead
     parse_semver(m1.group(1))
-    assert calculate_version_code(m1.group(1)) <= calculate_version_code(root_v), (
+    assert not is_release_ahead(m1.group(1), root_v), (
         f"Versi README.md (v{m1.group(1)}) tidak boleh melebihi VERSION root (v{root_v})"
     )
 
@@ -105,10 +105,10 @@ def test_sync_readme_version_utility(tmp_path, monkeypatch):
 
 def test_version_code_calculation():
     from tools.bump_version import calculate_version_code
-    assert calculate_version_code("2.3.0") == 20300
-    assert calculate_version_code("2.3.1") == 20301
-    assert calculate_version_code("2.10.0") == 21000
-    assert calculate_version_code("3.0.0") == 30000
+    assert calculate_version_code("2.3.0") == 120300
+    assert calculate_version_code("2.3.1") == 120301
+    assert calculate_version_code("2.10.0") == 121000
+    assert calculate_version_code("3.0.0") == 130000
 
 
 def test_update_checker_assets_filtering():

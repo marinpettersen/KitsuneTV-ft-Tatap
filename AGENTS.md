@@ -156,6 +156,9 @@ Setiap rilis publik Android (baik varian Mobile maupun Android TV) **MUTLAK WAJI
 > - [x] Build ulang dan verifikasi ke-4 berkas rilis resmi (`dist/`)
 > - [x] Buat git commit dan tag `v<VERSION>` serta rilis publik GitHub
 >
+> [!IMPORTANT]
+> **Penomoran diulang dari 0.1.0 (keputusan pemilik proyek).** Rilis 2.12.8 sampai 4.0.0 adalah penomoran lama. `versionCode` Android memakai offset `100000` (`VERSION_CODE_OFFSET` di `tools/bump_version.py` dan `parseVersionCode` di `android/app/build.gradle`); offset ini tidak boleh dihapus. Daftar rilis lama (`LEGACY_VERSIONS`) di `backend/main.py`, salinan Chaquopy, `AppUpdateManager.java`, dan `tools/bump_version.py` tidak pernah ditawarkan sebagai pembaruan. Tag `v2.12.8`, `v3.0.0`, `v3.1.0`, dan `v4.0.0` sudah terpakai, jadi nomor itu harus dilewati kelak.
+
 ### Standar Aset Release Publik (Protokol Ketat "Hanya 4 Aset Resmi")
 > [!CAUTION]
 > **ATURAN MUTLAK / PATENT RULES UNTUK SETIAP AGENT:**

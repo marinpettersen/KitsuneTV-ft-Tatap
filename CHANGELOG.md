@@ -15,7 +15,14 @@ Format versi menggunakan skema `MAJOR.MINOR.PATCH`:
 
 ## [Unreleased]
 
-### Justifikasi SemVer 2.0.0 (MAJOR: 3.1.0 -> 4.0.0)
+### Penomoran versi diulang dari 0.1.0
+Branding KitsuneTV memakai penomoran baru: rilis berikutnya `0.1.0`, menggantikan rencana `4.0.0` yang masih draft dan tidak diterbitkan. Ini keputusan pemilik proyek dan menjadi pengecualian sekali terhadap aturan SemVer serta larangan menaikkan versi saat draft belum terbit. Catatan "rilis 4.0.0 masih draft" di bawah merujuk ke isi yang sekarang keluar sebagai `0.1.0`.
+
+- `versionCode` Android kini `100000 + major*10000 + minor*100 + patch` (0.1.0 = 100100), sehingga APK bisa dipasang di atas 2.12.8 sampai 4.0.0.
+- Cek pembaruan (backend dan fallback Android) tidak lagi menawarkan rilis lama 2.12.8, 3.0.0, 3.1.0, atau 4.0.0 sebagai pembaruan.
+- Pengguna versi lama tidak menerima pemberitahuan 0.1.0 dan harus memasangnya secara manual sekali.
+
+### Perubahan tidak kompatibel (rename identifier, semula dijadwalkan sebagai 4.0.0)
 Rename identifier runtime dan konfigurasi aktif ke KitsuneTV mengubah kontrak namespace, preference/storage, environment, dan launcher. Perubahan bersifat MAJOR.
 
 ### Added
