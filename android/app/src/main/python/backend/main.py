@@ -253,6 +253,9 @@ async def ping():
 async def get_version():
     return ok({"version": CURRENT_VERSION})
 
+# Rilis dari penomoran lama. Tidak pernah ditawarkan sebagai pembaruan untuk 0.x dan seterusnya.
+LEGACY_VERSIONS = ("2.12.8", "3.0.0", "3.1.0", "4.0.0")
+
 @app.get("/api/update/check")
 async def check_update(force: bool = False):
     """Pemeriksaan pembaruan versi KitsuneTV secara on-demand via GitHub Releases API & Multi-Tier Fallback.
@@ -274,6 +277,10 @@ async def check_update(force: bool = False):
             m = re.match(r"^\d+", part)
             nums.append(int(m.group(0)) if m else 0)
         return tuple(nums)
+
+    def is_newer(latest):
+        # Rilis lama bernomor lebih besar tetapi lebih tua dari penomoran baru (mulai 0.1.0).
+        return latest not in LEGACY_VERSIONS and parse_ver(latest) > parse_ver(curr_clean)
 
     def build_official_assets(ver_clean):
         tag = f"v{ver_clean}" if not ver_clean.startswith("v") else ver_clean
@@ -305,7 +312,7 @@ async def check_update(force: bool = False):
             latest_clean = re.sub(r"^v", "", tag_name)
             has_update = False
             try:
-                has_update = parse_ver(latest_clean) > parse_ver(curr_clean)
+                has_update = is_newer(latest_clean)
             except Exception:
                 has_update = latest_clean != curr_clean and bool(latest_clean)
 
@@ -364,7 +371,7 @@ async def check_update(force: bool = False):
                     tag_name = f"v{latest_clean}"
                     has_update = False
                     try:
-                        has_update = parse_ver(latest_clean) > parse_ver(curr_clean)
+                        has_update = is_newer(latest_clean)
                     except Exception:
                         has_update = latest_clean != curr_clean and bool(latest_clean)
 
@@ -403,7 +410,7 @@ async def check_update(force: bool = False):
                 latest_clean = re.sub(r"^v", "", latest_clean)
                 has_update = False
                 try:
-                    has_update = parse_ver(latest_clean) > parse_ver(curr_clean)
+                    has_update = is_newer(latest_clean)
                 except Exception:
                     has_update = latest_clean != curr_clean and bool(latest_clean)
 
