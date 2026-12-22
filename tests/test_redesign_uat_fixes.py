@@ -55,7 +55,7 @@ def test_round2_watched_only_near_end():
     assert '.putBoolean("watched_" + slug + "_" + ep, true)' not in DETAIL
     assert '.putBoolean("watched_" + slug + "_" + ep, true)' not in PLAYER
     assert "static boolean isNearEnd(long posMs, long durMs)" in PLAYER
-    assert "markEpisodeWatched(slug, ep);" in PLAYER
+    assert "if (nearEnd) markEpisodeWatched(curSlug, curEp);" in PLAYER
 
 
 def test_round2_style_sheet_matches_figma():
