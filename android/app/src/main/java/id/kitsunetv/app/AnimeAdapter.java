@@ -201,6 +201,8 @@ public class AnimeAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> 
             view.getLayoutParams().height = wideHeightPx;
             AnimeViewHolder vh = new AnimeViewHolder(view);
             ((View) vh.ivPoster.getParent()).setClipToOutline(true);
+            // Tanpa elevasi: bayangannya terpotong lurus di tepi beranda pada mode Terang.
+            TvFocusHelper.attachFocusScale(view, 1.07f, 0f);
             return vh;
         } else {
             View view = LayoutInflater.from(context).inflate(
@@ -501,7 +503,8 @@ public class AnimeAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> 
         h.tvMeta.setCompoundDrawablesRelativeWithIntrinsicBounds(
                 !history && !time.isEmpty() ? R.drawable.ic_clock_small : 0, 0, 0, 0);
 
-        ImageLoader.load(wideImage(item), h.ivPoster, 480, 270);
+        ViewGroup.LayoutParams size = h.itemView.getLayoutParams();
+        ImageLoader.load(wideImage(item), h.ivPoster, size.width, size.height);
     }
 
     /** Banner lanskap AniList bila ada, selain itu cover resolusi tinggi yang dipotong. */

@@ -98,8 +98,13 @@ public class TvFocusHelper {
                         card.setTag(R.id.tag_orig_foreground, card.getForeground() != null ? card.getForeground() : NO_FOREGROUND);
                     }
                     Object orig = card.getTag(R.id.tag_orig_foreground);
+                    // Kartu lanskap (Grid bento): cincin bersudut 8dp, dan garis progres dinaikkan
+                    // selebar cincin supaya tetap terlihat saat kartunya dipilih.
+                    boolean wide = card.findViewById(R.id.tv_wide_kicker) != null;
+                    if (wide) card.findViewById(R.id.pb_ep_progress).setTranslationY(hasFocus ? -3f * density : 0f);
                     card.setForeground(hasFocus
-                            ? androidx.core.content.ContextCompat.getDrawable(card.getContext(), R.drawable.bg_card_focus_ring)
+                            ? androidx.core.content.ContextCompat.getDrawable(card.getContext(),
+                                    wide ? R.drawable.bg_wide_focus_ring : R.drawable.bg_card_focus_ring)
                             : (orig instanceof android.graphics.drawable.Drawable ? (android.graphics.drawable.Drawable) orig : null));
                 }
             } else if (v instanceof MaterialButton) {

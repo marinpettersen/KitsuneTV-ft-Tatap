@@ -206,6 +206,15 @@ final class TvHomeRows {
             if (r.adapter.setKlasikStyle(klasik)) r.adapter.notifyDataSetChanged();
         }
         boolean changed = g != grid;
+        if (changed) {
+            // Lepas adapter dulu: daur ulang baris menyimpan posisi gulir, jadi baru dikosongkan sesudahnya
+            // (sebelum hero diisi, supaya hero menyorot judul pertama).
+            rv.setAdapter(null);
+            cardPool.clear();
+            for (Row r : rows) r.scrollState = null;
+            lastRow = 0;
+            lastCol = 0;
+        }
         grid = g;
         if (grid && bento == null) buildBento();
         setHeroEnabled(!klasik && !grid);
@@ -213,12 +222,7 @@ final class TvHomeRows {
         setClipForWide();
         for (Row r : rows) {
             r.adapter.setWideCard(grid ? wideW : 0, grid ? wideH : 0);
-            r.scrollState = null;
         }
-        lastRow = 0;
-        lastCol = 0;
-        rv.setAdapter(null);
-        cardPool.clear();
         rv.setAdapter(rowsAdapter);
         if (grid) bindBento();
     }
@@ -255,7 +259,7 @@ final class TvHomeRows {
             bento.addView(h.itemView, lp);
         }
         // Kartu besar: zoom lebih kecil agar tidak terpotong tepi.
-        TvFocusHelper.attachFocusScale(bentoCards[0].itemView, 1.03f, 6f);
+        TvFocusHelper.attachFocusScale(bentoCards[0].itemView, 1.03f, 0f);
         bentoCards[0].tvTitle.setTextSize(22);
         bentoCards[0].tvMeta.setTextSize(13);
         ((ViewGroup) home).addView(bento, new FrameLayout.LayoutParams(
