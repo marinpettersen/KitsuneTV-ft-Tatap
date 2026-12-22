@@ -5,34 +5,6 @@
 <title>KitsuneTV — nonton santai di lokal</title>
 <script>
   (function(){
-    var migrated = "kitsunetv_storage_migrated_v1";
-    try {
-      if (localStorage.getItem(migrated) !== "1") {
-        var oldKeys = [];
-        for (var i = 0; i < localStorage.length; i++) {
-          var key = localStorage.key(i);
-          if (key && key.indexOf("tatap_") === 0) oldKeys.push(key);
-        }
-        var complete = true;
-        oldKeys.forEach(function(oldKey){
-          var newKey = "kitsunetv_" + oldKey.slice("tatap_".length);
-          try {
-            var oldValue = localStorage.getItem(oldKey);
-            if (localStorage.getItem(newKey) === null) {
-              localStorage.setItem(newKey, oldValue);
-              if (localStorage.getItem(newKey) !== oldValue) {
-                complete = false;
-                return;
-              }
-            }
-            localStorage.removeItem(oldKey);
-          } catch (e) {
-            complete = false;
-          }
-        });
-        if (complete) localStorage.setItem(migrated, "1");
-      }
-    } catch (e) {}
     var t = "dark";
     try { t = localStorage.getItem("kitsunetv_theme") || "dark"; } catch (e) {}
     document.documentElement.setAttribute("data-theme", t);

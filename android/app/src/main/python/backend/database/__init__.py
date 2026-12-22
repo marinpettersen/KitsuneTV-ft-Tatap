@@ -162,10 +162,6 @@ async def init_db():
             pass
         await db.execute("""CREATE TABLE IF NOT EXISTS settings(
             key TEXT PRIMARY KEY, value TEXT)""")
-        # Move the translation preference once, preserving an already-migrated value.
-        await db.execute("""INSERT OR IGNORE INTO settings(key, value)
-            SELECT 'kitsunetv_translate', value FROM settings WHERE key = 'tatap_translate'""")
-        await db.execute("DELETE FROM settings WHERE key = 'tatap_translate'")
         await db.execute("""CREATE TABLE IF NOT EXISTS browse_cache(
             key TEXT PRIMARY KEY, payload TEXT, fetched_at INTEGER)""")
         await db.execute("""CREATE TABLE IF NOT EXISTS slug_map(

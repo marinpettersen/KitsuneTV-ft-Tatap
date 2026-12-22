@@ -99,10 +99,6 @@ python3 tools/build_windows_portable.py
   - Mengunduh Python 3.11 Embeddable x64 resmi dan mengompilasi launcher native Go `Kitsune.exe`.
   - **Pencegahan Konflik Dependensi (Pydantic / Pydantic-Core):** Selalu pasang wheel murni melalui `pip install --target ... --platform win_amd64 --python-version 311 --only-binary=:all:`. Jangan pernah mengekstrak wheel dari folder cache campuran via `glob.glob()`, karena versi pustaka lama dapat menimpa versi baru dan memicu crash `SystemError: The installed pydantic-core version is incompatible with current pydantic`.
 
-### Migrasi Data Versi Lama
-
-Preferensi Android, penyimpanan browser, pengaturan SQLite, serta direktori data/state Linux yang dimiliki aplikasi dimigrasikan sekali saat aplikasi pertama kali berjalan setelah pembaruan. Identifier lama di kode hanya boleh muncul sebagai sumber migrasi satu kali.
-
 ### 3. Build & Sign Android Production APK (Mandatory Signed APK Only)
 Setiap rilis publik Android (baik varian Mobile maupun Android TV) **MUTLAK WAJIB berstatus Signed APK resmi** (bukan APK debug, mentah, atau unsigned):
 1. **Konfigurasi Signing Otomatis di Gradle:**

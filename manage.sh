@@ -5,14 +5,7 @@ PIDF="$DIR/server.pid"
 
 # Jalur log aman multi-user: gunakan XDG_STATE_HOME atau direktori privat lokal user
 STATE_HOME="${XDG_STATE_HOME:-$HOME/.local/state}"
-LEGACY_LOG_DIR="$STATE_HOME/tatap"
 LOG_DIR="$STATE_HOME/kitsunetv"
-if [ ! -e "$LOG_DIR" ] && [ ! -L "$LOG_DIR" ] && [ -d "$LEGACY_LOG_DIR" ]; then
-  if ! mv "$LEGACY_LOG_DIR" "$LOG_DIR"; then
-    printf 'KitsuneTV: migrasi state lama gagal; data tetap di %s\n' "$LEGACY_LOG_DIR" >&2
-    LOG_DIR="$LEGACY_LOG_DIR"
-  fi
-fi
 if ! mkdir -p "$LOG_DIR" 2>/dev/null; then
   LOG_DIR="$DIR/cache"
   mkdir -p "$LOG_DIR" 2>/dev/null || LOG_DIR="/tmp/kitsunetv-${UID:-$USER}"
