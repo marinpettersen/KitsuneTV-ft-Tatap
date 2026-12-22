@@ -1,4 +1,4 @@
-"""Contract tests for the Tatap-to-KitsuneTV identifier migration."""
+"""Contract tests for the legacy identifier migration."""
 
 import json
 import os

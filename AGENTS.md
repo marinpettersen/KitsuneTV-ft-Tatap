@@ -99,17 +99,7 @@ python3 tools/build_windows_portable.py
   - Mengunduh Python 3.11 Embeddable x64 resmi dan mengompilasi launcher native Go `Kitsune.exe`.
   - **Pencegahan Konflik Dependensi (Pydantic / Pydantic-Core):** Selalu pasang wheel murni melalui `pip install --target ... --platform win_amd64 --python-version 311 --only-binary=:all:`. Jangan pernah mengekstrak wheel dari folder cache campuran via `glob.glob()`, karena versi pustaka lama dapat menimpa versi baru dan memicu crash `SystemError: The installed pydantic-core version is incompatible with current pydantic`.
 
-### Migrasi Variabel Lingkungan Legacy
-
-Nama variabel lingkungan lama tidak dibaca lagi oleh runtime. Perbarui `.env`, skrip, dan konfigurasi CI eksternal secara manual:
-
-| Nama lama | Nama KitsuneTV |
-| --- | --- |
-| `TATAP_DATABASE_PATH` | `KITSUNETV_DATABASE_PATH` |
-| `TATAP_CACHE_DIR` | `KITSUNETV_CACHE_DIR` |
-| `TATAP_SYNC_URL` | `KITSUNETV_SYNC_URL` |
-| `TATAP_SYNC_KEY` | `KITSUNETV_SYNC_KEY` |
-| `TATAP_IS_TV` | `KITSUNETV_IS_TV` |
+### Migrasi Data Versi Lama
 
 Preferensi Android, penyimpanan browser, pengaturan SQLite, serta direktori data/state Linux yang dimiliki aplikasi dimigrasikan sekali saat aplikasi pertama kali berjalan setelah pembaruan. Identifier lama di kode hanya boleh muncul sebagai sumber migrasi satu kali.
 

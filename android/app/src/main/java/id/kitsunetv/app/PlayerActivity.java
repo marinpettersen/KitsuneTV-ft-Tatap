@@ -501,7 +501,7 @@ public class PlayerActivity extends Activity {
                     // Hormati fokus Android bila memang ada di salah satu tombol kartu.
                     if (f == btnUpNextPlay) upNextSel = 0;
                     else if (f != null && f == cancel) upNextSel = 1;
-                    android.util.Log.d("TatapFocus", "Kartu Berikutnya: OK pada " + (upNextSel == 1 ? "Batal" : "Putar sekarang"));
+                    android.util.Log.d("KitsuneFocus", "Kartu Berikutnya: OK pada " + (upNextSel == 1 ? "Batal" : "Putar sekarang"));
                     if (upNextSel == 1 && cancel != null) cancel.performClick();
                     else btnUpNextPlay.performClick();
                 }

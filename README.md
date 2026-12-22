@@ -2,7 +2,6 @@
   <img src="frontend/assets/icon-512.png" width="112" height="112" alt="KitsuneTV Logo">
   <h1>KitsuneTV</h1>
   <p>Aplikasi pemutar anime mandiri multiplatform (Android TV, Android HP, Windows, Linux, Web) dengan backend lokal dan data yang disimpan di perangkat sendiri.</p>
-  <p><sub>KitsuneTV adalah fork dari <a href="https://github.com/Cerminsiji/tatap">proyek sumber</a> milik Cerminsiji, dikembangkan ulang dengan desain dan fitur baru.</sub></p>
 
   <p>
     <a href="https://github.com/marinpettersen/KitsuneTV/releases/latest"><img src="https://img.shields.io/github/v/release/marinpettersen/KitsuneTV?style=flat-square&color=E8A25C&label=Rilis" alt="Release"></a>
@@ -83,7 +82,7 @@ Seluruh versi rilis sebelumnya tersedia di [halaman rilis GitHub](https://github
 
 ### Pindah dari versi lama ke KitsuneTV
 
-Mulai v3.0.0, ID aplikasi Android berubah dari `id.tatap.app` menjadi **`id.kitsunetv.app`** (TV: `id.kitsunetv.app.tv`), agar memakai identitas paket KitsuneTV yang sekarang. Android menganggapnya aplikasi baru, jadi versi lama tidak tertimpa dan datanya tidak ikut pindah otomatis. Cara pindah:
+Mulai v3.0.0, ID aplikasi Android adalah **`id.kitsunetv.app`** (TV: `id.kitsunetv.app.tv`). Android menganggapnya aplikasi baru, jadi versi lama tidak tertimpa dan datanya tidak ikut pindah otomatis. Cara pindah:
 
 1. Di aplikasi lama, buka **Menu → Sinkron**, nyalakan sinkron, lalu catat kodenya. Nyalakan juga **Ikut sinkronkan pengaturan AI** bila ingin API key ikut pindah.
 2. Pasang KitsuneTV versi baru, buka **Menu → Sinkron**, lalu masukkan kode yang sama. Riwayat, progres tonton, dan favorit akan ditarik kembali.
@@ -223,25 +222,9 @@ Antarmuka Android TV dirancang khusus untuk pengoperasian penuh via remote kontr
 
 ---
 
-## Kredit
-
-KitsuneTV adalah fork dari **[proyek sumber Cerminsiji](https://github.com/Cerminsiji/tatap)**. Seluruh fondasi aplikasi (backend, scraper, mesin subtitle, dan aplikasi Android) berasal dari proyek tersebut. Bila ingin mendukung pembuat aslinya:
-
-<p align="left">
-  <a href="https://trakteer.id/bagus_azizul" target="_blank">
-    <img src="https://img.shields.io/badge/Trakteer-Dukung%20Karya-be1e2d?style=for-the-badge" height="38" alt="Dukung di Trakteer">
-  </a>
-  &nbsp;
-  <a href="https://ko-fi.com/L5J028GNTA" target="_blank">
-    <img src="https://img.shields.io/badge/Ko--fi-Beli%20Kopi-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white" height="38" alt="Support di Ko-fi">
-  </a>
-</p>
-
----
-
 ## Catatan Layanan & Lisensi
 
 - Memerlukan koneksi internet aktif untuk mengambil metadata anime dan memutar stream video.
 - Aplikasi bertindak sebagai agregator konten publik dan tidak menyimpan berkas video pada server tersendiri.
 - Catatan riwayat perubahan versi terdokumentasi di [CHANGELOG.md](CHANGELOG.md) mengikuti kaidah [Semantic Versioning 2.0.0](https://semver.org/lang/id/).
-- Lisensi di bawah [GPL-3.0](LICENSE), mengikuti lisensi proyek sumber.
+- Lisensi di bawah [GPL-3.0](LICENSE).
