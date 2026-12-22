@@ -87,3 +87,21 @@ async def test_watched_titles_lists_finished_titles_only():
     finally:
         await clear_progress(SLUG)
         await close_db_pool()
+
+
+@pytest.mark.asyncio
+async def test_watched_endpoint_returns_history_episode():
+    import backend.main as m
+    from backend.database import add_history, remove_history
+    await m.init_db()
+    db_mod = sys.modules.get("database")  # main.py mengimpor modul ini dengan nama pendek
+    try:
+        await remove_history(SLUG)
+        assert (await m.list_watched_episodes(SLUG))["data"]["history_episode"] == 0
+        await add_history(SLUG, "Judul", 7)
+        assert (await m.list_watched_episodes(SLUG))["data"]["history_episode"] == 7
+    finally:
+        await remove_history(SLUG)
+        await close_db_pool()
+        if db_mod is not None:
+            await db_mod.close_db_pool()

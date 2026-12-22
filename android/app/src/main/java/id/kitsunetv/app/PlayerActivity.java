@@ -839,6 +839,7 @@ public class PlayerActivity extends Activity {
         }
 
         ensureEpisodeListLoaded();
+        loadWatchedEpisodes();
 
         playerView = findViewById(R.id.player_view);
         hudOsd = findViewById(R.id.hud_osd);
@@ -1689,11 +1690,11 @@ public class PlayerActivity extends Activity {
                     if (layoutBuffering != null) {
                         layoutBuffering.setVisibility(View.GONE);
                     }
+                    recordWatchProgress(true);
                     try {
                         SharedPreferences sp = getSharedPreferences("kitsunetv_player_prefs", Context.MODE_PRIVATE);
                         sp.edit().putLong("prog_" + slug + "_" + ep, 0).apply();
                     } catch (Throwable ignored) {}
-                    markEpisodeWatched(slug, ep);
                     hideUpNext();
                     if (hasNextEpisode() && !upNextCancelled) {
                         Toast.makeText(PlayerActivity.this, "Episode selesai. Memutar Episode " + getNextEpisodeNumber() + "...", Toast.LENGTH_SHORT).show();
@@ -6267,10 +6268,32 @@ public class PlayerActivity extends Activity {
 
     private void markEpisodeWatched(String s, int e) {
         if (s == null || s.isEmpty()) return;
-        try {
-            getSharedPreferences("kitsunetv_history", Context.MODE_PRIVATE).edit()
-                    .putBoolean("watched_" + s + "_" + e, true).apply();
-        } catch (Throwable ignored) {}
+        if (!s.equals(slug) || !watchedEps.add(e)) return;
+        refreshWatchedViews();
+    }
+
+    /** Nomor episode judul ini yang sudah ditonton, menurut database. */
+    private final java.util.Set<Integer> watchedEps = new java.util.HashSet<>();
+    /** Di bawah posisi ini, membuka ulang episode selesai tidak menghapus tandanya. */
+    private static final long REWATCH_KEEP_MARK_MS = 120_000L;
+
+    private void loadWatchedEpisodes() {
+        if (slug == null || slug.isEmpty()) return;
+        final String s0 = slug;
+        new Thread(() -> {
+            WatchState state = WatchState.load(this, s0);
+            if (state == null) return;
+            runOnUiThread(() -> {
+                if (isFinishing() || !s0.equals(slug)) return;
+                watchedEps.addAll(state.watched);
+                refreshWatchedViews();
+            });
+        }).start();
+    }
+
+    private void refreshWatchedViews() {
+        updatePortraitEpisodeDisplay();
+        if (epStripAdapter != null && !isEpisodeStripShown()) epStripAdapter.notifyDataSetChanged();
     }
 
     private void recordWatchProgress(boolean force) {
@@ -6284,7 +6307,7 @@ public class PlayerActivity extends Activity {
         long dur = player.getDuration();
         if (pos <= 0 && !force) return;
 
-        final int progSec = (int) (pos / 1000);
+        final boolean nearEnd = isNearEnd(pos, dur);
         final int durSec = dur > 0 ? (int) (dur / 1000) : 0;
         final String curSlug = slug;
         final int curEp = ep;
@@ -6296,7 +6319,11 @@ public class PlayerActivity extends Activity {
                     .putLong("dur_" + curSlug + "_" + curEp, dur)
                     .apply();
         } catch (Throwable ignored) {}
-        if (isNearEnd(pos, dur)) markEpisodeWatched(curSlug, curEp);
+        // Baru membuka ulang episode selesai: jangan timpa tandanya di database.
+        if (!nearEnd && pos < REWATCH_KEEP_MARK_MS && watchedEps.contains(curEp)) return;
+        if (nearEnd) markEpisodeWatched(curSlug, curEp);
+        // Database menganggap selesai hanya di ujung (30 dtk), pemutar sejak 90%: kirim posisi = durasi.
+        final int progSec = nearEnd ? durSec : (int) (pos / 1000);
 
         new Thread(() -> {
             try {
@@ -7740,8 +7767,7 @@ public class PlayerActivity extends Activity {
         public void onBindViewHolder(EpStripHolder h, int position) {
             final int e = episodeList.get(position);
             boolean cur = e == ep;
-            boolean watched = !cur && slug != null && getSharedPreferences("kitsunetv_history", Context.MODE_PRIVATE)
-                    .getBoolean("watched_" + slug + "_" + e, false);
+            boolean watched = !cur && watchedEps.contains(e);
             h.label.setText("Episode " + e);
             h.label.setTextColor(epText);
             h.label.setTypeface(cur ? Typeface.create("sans-serif-medium", Typeface.NORMAL) : Typeface.DEFAULT);
@@ -8611,13 +8637,6 @@ public class PlayerActivity extends Activity {
             tvPlayerTitle.setText("Episode " + ep);
         }
 
-        try {
-            SharedPreferences histSp = getSharedPreferences("kitsunetv_history", Context.MODE_PRIVATE);
-            histSp.edit()
-                    .putInt("last_ep_" + slug, ep)
-                    .apply();
-        } catch (Throwable ignored) {}
-
         updatePortraitEpisodeDisplay();
         updateExoButtonStates();
 
@@ -8798,14 +8817,9 @@ public class PlayerActivity extends Activity {
             watchedSet.clear();
             if (list != null) {
                 items.addAll(list);
-                try {
-                    SharedPreferences hist = getSharedPreferences("kitsunetv_history", Context.MODE_PRIVATE);
-                    for (int itemEp : list) {
-                        if (hist.getBoolean("watched_" + slug + "_" + itemEp, false)) {
-                            watchedSet.add(itemEp);
-                        }
-                    }
-                } catch (Throwable ignored) {}
+                for (int itemEp : list) {
+                    if (watchedEps.contains(itemEp)) watchedSet.add(itemEp);
+                }
             }
             notifyDataSetChanged();
         }

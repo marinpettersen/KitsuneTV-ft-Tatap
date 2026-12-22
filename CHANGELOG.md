@@ -15,6 +15,9 @@ Format versi menggunakan skema `MAJOR.MINOR.PATCH`:
 
 ## [Unreleased]
 
+### Diubah: tanda ditonton tersimpan di database (Android)
+- Tanda "sudah ditonton" di player dan episode terakhir per judul di halaman detail kini dibaca dari database, sehingga ikut tersinkron antara HP dan TV. Tanda lama yang tersimpan di perangkat dikirim ke database saat judulnya dibuka. `GET /api/progress/watched` mendapat field tambahan `history_episode` (APK lama tidak terpengaruh). Tanpa kenaikan versi: rilis masih draft.
+
 ### Justifikasi SemVer 2.0.0 (MAJOR: 3.1.0 -> 4.0.0)
 Rename identifier runtime dan konfigurasi aktif ke KitsuneTV mengubah kontrak namespace, preference/storage, environment, dan launcher. Perubahan bersifat MAJOR; nilai dan data milik aplikasi dimigrasikan satu kali, sedangkan variabel environment eksternal harus diganti manual. `applicationId` KitsuneTV tetap agar instalasi Kitsune yang sudah ada dapat diperbarui.
 

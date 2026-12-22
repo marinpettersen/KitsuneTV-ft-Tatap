@@ -562,6 +562,16 @@ async def get_watched_episodes(slug: str):
     return sorted(int(r[0]) for r in rows if _is_watched_row(int(r[1] or 0), int(r[2] or 0)))
 
 
+async def get_history_episode(slug: str) -> int:
+    """Episode terakhir judul ini menurut riwayat tontonan (0 bila tidak ada)."""
+    if not slug:
+        return 0
+    async with _connect_db() as db:
+        async with db.execute("SELECT episode FROM watch_history WHERE slug=? ORDER BY played_at DESC LIMIT 1", (slug,)) as cur:
+            row = await cur.fetchone()
+    return int(row[0] or 0) if row else 0
+
+
 async def get_watched_titles(limit=200):
     """Judul yang punya minimal satu episode selesai ditonton, terbaru dulu:
     [{slug, title, poster, type, watched, last_episode, updated_at}]. Judul/poster diambil dari
