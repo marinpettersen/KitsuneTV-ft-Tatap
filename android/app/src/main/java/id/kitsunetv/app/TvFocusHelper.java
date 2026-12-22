@@ -99,9 +99,9 @@ public class TvFocusHelper {
                     }
                     Object orig = card.getTag(R.id.tag_orig_foreground);
                     // Kartu lanskap (Grid bento): cincin bersudut 8dp, dan garis progres dinaikkan
-                    // selebar cincin supaya tetap terlihat saat kartunya dipilih.
+                    // dengan celah dari cincin supaya tetap terbaca saat kartunya dipilih.
                     boolean wide = card.findViewById(R.id.tv_wide_kicker) != null;
-                    if (wide) card.findViewById(R.id.pb_ep_progress).setTranslationY(hasFocus ? -3f * density : 0f);
+                    if (wide) card.findViewById(R.id.pb_ep_progress).setTranslationY(hasFocus ? -7f * density : 0f);
                     card.setForeground(hasFocus
                             ? androidx.core.content.ContextCompat.getDrawable(card.getContext(),
                                     wide ? R.drawable.bg_wide_focus_ring : R.drawable.bg_card_focus_ring)
