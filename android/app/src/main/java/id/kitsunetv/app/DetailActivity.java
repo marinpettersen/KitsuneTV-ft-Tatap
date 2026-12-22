@@ -75,10 +75,9 @@ public class DetailActivity extends Activity {
     private ProgressBar pbLoading;
     private RecyclerView rvEpisodes;
     private EpisodeAdapter adapter;
-    /** Episode selesai menurut backend (ikut tersinkron antar perangkat). */
+    /** Episode selesai menurut database (ikut tersinkron antar perangkat). */
     private final Set<Integer> syncedWatched = java.util.Collections.synchronizedSet(new HashSet<>());
 
-    private SharedPreferences prefs;
     private final List<Integer> originalEpisodes = new ArrayList<>();
     private boolean isAscending = true;
 
@@ -132,8 +131,6 @@ public class DetailActivity extends Activity {
         status = getIntent().getStringExtra("status");
         source = getIntent().getStringExtra("source");
         genresStr = getIntent().getStringExtra("genres");
-
-        prefs = getSharedPreferences("kitsunetv_history", Context.MODE_PRIVATE);
 
         tvTitle = findViewById(R.id.tv_detail_title);
         tvTitleFull = findViewById(R.id.tv_detail_title_full);
@@ -562,40 +559,37 @@ public class DetailActivity extends Activity {
     }
 
     private boolean autoplayPending = false;
-    /** Episode terakhir dari riwayat (mis. tersinkron dari perangkat lain); dipakai bila progres lokal kosong. */
+    /** Episode terakhir dari riwayat di database; nilai awal dari layar pemanggil. */
     private int resumeEp = 0;
 
     private int lastPlayedEp() {
-        int ep = prefs.getInt("last_ep_" + slug, -1);
-        return ep > 0 ? ep : (resumeEp > 0 ? resumeEp : -1);
+        return resumeEp > 0 ? resumeEp : -1;
     }
     /** Tampilan TV baru (key art + baris episode); false = layout klasik. */
     private boolean newTvLayout = false;
 
-    /** Ambil daftar episode selesai dari backend, lalu gabungkan ke tanda lokal. */
+    /** Ambil tanda ditonton dan episode terakhir dari database. */
     private void loadWatchedFromBackend() {
         if (slug == null || slug.isEmpty()) return;
         final String s0 = slug;
         new Thread(() -> {
-            try {
-                String u = "http://127.0.0.1:8767/api/progress/watched?slug=" + URLEncoder.encode(s0, "UTF-8");
-                HttpURLConnection conn = (HttpURLConnection) new URL(u).openConnection();
-                conn.setConnectTimeout(2000);
-                conn.setReadTimeout(3000);
-                java.io.InputStream in = conn.getInputStream();
-                String body = new String(readAllBytesCompat(in), java.nio.charset.StandardCharsets.UTF_8);
-                in.close();
-                conn.disconnect();
-                JSONArray arr = new JSONObject(body).optJSONObject("data").optJSONArray("episodes");
-                Set<Integer> got = new HashSet<>();
-                if (arr != null) for (int i = 0; i < arr.length(); i++) got.add(arr.optInt(i));
-                runOnUiThread(() -> {
-                    if (isFinishing() || !s0.equals(slug)) return;
-                    syncedWatched.clear();
-                    syncedWatched.addAll(got);
-                    if (adapter != null) adapter.refreshWatched();
-                });
-            } catch (Exception ignored) {}
+            WatchState state = WatchState.load(this, s0);
+            if (state == null) return;
+            runOnUiThread(() -> {
+                if (isFinishing() || !s0.equals(slug)) return;
+                syncedWatched.clear();
+                syncedWatched.addAll(state.watched);
+                if (state.lastEpisode > 0 && state.lastEpisode != resumeEp) {
+                    resumeEp = state.lastEpisode;
+                    updateQuickPlayButton();
+                    // Pilih rentang yang memuat episode terakhir.
+                    if (!originalEpisodes.isEmpty()) {
+                        setupEpisodeRanges(originalEpisodes);
+                        updateEpisodeDisplay();
+                    }
+                }
+                if (adapter != null) adapter.refreshWatched();
+            });
         }).start();
     }
 
@@ -625,7 +619,7 @@ public class DetailActivity extends Activity {
     }
 
     private boolean isEpisodeWatched(int ep) {
-        return syncedWatched.contains(ep) || prefs.getBoolean("watched_" + slug + "_" + ep, false);
+        return syncedWatched.contains(ep);
     }
 
     /** Menu tahan OK / tekan lama pada ubin episode. */
@@ -657,19 +651,15 @@ public class DetailActivity extends Activity {
 
     private void setEpisodesWatched(List<Integer> eps, boolean watched) {
         if (eps.isEmpty()) return;
-        SharedPreferences.Editor ed = prefs.edit();
         SharedPreferences.Editor pe = getSharedPreferences("kitsunetv_player_prefs", MODE_PRIVATE).edit();
         for (int e : eps) {
             if (watched) {
-                ed.putBoolean("watched_" + slug + "_" + e, true);
                 syncedWatched.add(e);
             } else {
-                ed.remove("watched_" + slug + "_" + e);
                 pe.remove("prog_" + slug + "_" + e).remove("dur_" + slug + "_" + e);
                 syncedWatched.remove(e);
             }
         }
-        ed.apply();
         pe.apply();
         if (adapter != null) adapter.refreshWatched();
         Toast.makeText(this, (eps.size() == 1 ? "Episode " + eps.get(0) : eps.size() + " episode")
@@ -678,29 +668,13 @@ public class DetailActivity extends Activity {
         final List<Integer> copy = new ArrayList<>(eps);
         new Thread(() -> {
             try {
-                JSONObject b = new JSONObject();
-                b.put("slug", s0);
-                b.put("episodes", new JSONArray(copy));
-                b.put("watched", watched);
-                HttpURLConnection conn = (HttpURLConnection) new URL("http://127.0.0.1:8767/api/progress/watched").openConnection();
-                conn.setRequestMethod("POST");
-                conn.setRequestProperty("Content-Type", "application/json");
-                conn.setDoOutput(true);
-                conn.setConnectTimeout(2000);
-                conn.setReadTimeout(5000);
-                java.io.OutputStream os = conn.getOutputStream();
-                os.write(b.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
-                os.close();
-                conn.getResponseCode();
-                conn.disconnect();
+                WatchState.mark(s0, copy, watched);
             } catch (Exception ignored) {}
         }).start();
     }
 
     private void playEpisode(int ep) {
-        prefs.edit()
-                .putInt("last_ep_" + slug, ep)
-                .apply();
+        resumeEp = ep;
         // Tanda "Ditonton" dipasang PlayerActivity saat episode hampir selesai,
         // bukan saat mulai diputar.
 
