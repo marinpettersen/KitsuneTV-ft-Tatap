@@ -8,12 +8,12 @@ import android.view.KeyEvent;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
-import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -149,11 +149,7 @@ final class TvHomeRows {
             public boolean requestChildRectangleOnScreen(@NonNull RecyclerView parent, @NonNull View child,
                                                          @NonNull Rect rect, boolean immediate, boolean focusedChildVisible) {
                 // Baris yang difokus selalu ditaruh di atas (seperti Netflix/YouTube TV).
-                // Grid: yang ditaruh di atas adalah baris poster yang difokus; baris pertama
-                // sebuah kategori ikut menampilkan judul kategorinya.
-                int off = 0;
-                if (grid && rect.top > rect.height() / 2) off = rect.top - Math.round(10 * density);
-                int dy = child.getTop() + off - parent.getPaddingTop();
+                int dy = child.getTop() - parent.getPaddingTop();
                 if (dy == 0) return false;
                 // Langsung lompat, tanpa animasi: GPU MiTV-MOSR4 tidak sanggup menggambar ulang
                 // satu layar poster per frame, animasi gulir justru membuat remote terasa berat.
@@ -167,7 +163,7 @@ final class TvHomeRows {
 
         rv.getViewTreeObserver().addOnGlobalFocusChangeListener((oldFocus, newFocus) -> {
             int[] pos = positionOf(newFocus);
-            if (isHeroButton(newFocus)) setHeroCollapsed(false);
+            if (isHeroButton(newFocus) || bentoIndex(newFocus) >= 0) setHeroCollapsed(false);
             if (pos != null) {
                 // Hero ikut tergulir: menyingkir saat fokus turun melewati baris pertama.
                 setHeroCollapsed(pos[0] > 0);
@@ -193,48 +189,190 @@ final class TvHomeRows {
     private boolean heroEnabled = true;
     private int rowsTopMargin = -1;
     private final float density;
-    /** Tampilan Grid: tiap kategori berupa kisi poster vertikal, bukan satu baris geser. */
+    /** Tampilan Grid: bento di atas (sorotan + 4 tayangan hari ini), baris kartu lanskap di bawah. */
     private boolean grid = false;
+    private FrameLayout bento;
+    /** 0 = sorotan besar, 1-4 = kartu kecil (kiri atas, kanan atas, kiri bawah, kanan bawah). */
+    private final AnimeAdapter.AnimeViewHolder[] bentoCards = new AnimeAdapter.AnimeViewHolder[5];
+    private AnimeAdapter bentoBig, bentoSmall;
+    private int lastBento = 0;
+    private int wideW, wideH;
 
-    /** "modern" (hero + baris), "grid" (hero + kisi poster) atau "klasik" (baris tanpa hero). */
+    /** "modern" (hero + baris), "grid" (bento + baris lanskap) atau "klasik" (baris tanpa hero). */
     void setLayoutMode(String mode) {
-        boolean g = "grid".equals(mode);
+        boolean g = !phone && "grid".equals(mode);
         boolean klasik = "klasik".equals(mode);
-        setHeroEnabled(!klasik);
         for (Row r : rows) {
             if (r.adapter.setKlasikStyle(klasik)) r.adapter.notifyDataSetChanged();
         }
-        if (g == grid) return;
+        boolean changed = g != grid;
         grid = g;
-        for (Row r : rows) r.scrollState = null;
+        if (grid && bento == null) buildBento();
+        setHeroEnabled(!klasik && !grid);
+        if (!changed) return;
+        setClipForWide();
+        for (Row r : rows) {
+            r.adapter.setWideCard(grid ? wideW : 0, grid ? wideH : 0);
+            r.scrollState = null;
+        }
         lastRow = 0;
         lastCol = 0;
-        rowsAdapter.notifyDataSetChanged();
-        rv.scrollToPosition(0);
+        rv.setAdapter(null);
+        cardPool.clear();
+        rv.setAdapter(rowsAdapter);
+        if (grid) bindBento();
+    }
+
+    private int px(float dp) {
+        return Math.round(dp * density);
     }
 
     /**
-     * Jumlah kolom kisi dari lebar layar dikurangi sidebar tertutup (~64dp), dibagi lebar kartu
-     * (132dp + margin 2x5dp). Tetap walau sidebar terbuka; kartu yang menyesuaikan lebar kolom.
+     * Grid memakai 4 kolom kartu 16:9 dengan jarak 16dp (Figma: 214x120 di 960dp). Beranda dilebarkan
+     * 8dp ke tiap sisi supaya margin kartu memberi ruang zoom fokus tanpa menggeser kolom.
      */
-    private int gridSpan() {
-        return Math.max(3, gridContentWidth() / Math.round(142 * density));
+    private void buildBento() {
+        int content = activity.getResources().getDisplayMetrics().widthPixels - px(host.topMenu() ? 56 : 88);
+        wideW = (content - px(48)) / 4;
+        wideH = wideW * 9 / 16;
+        bento = new FrameLayout(activity);
+        bento.setClipChildren(false);
+        bentoBig = new AnimeAdapter(activity);
+        bentoBig.setWideCard(wideW * 2 + px(16), wideH * 2 + px(12));
+        bentoSmall = new AnimeAdapter(activity);
+        bentoSmall.setWideCard(wideW, wideH);
+        for (int i = 0; i < bentoCards.length; i++) {
+            AnimeAdapter a = i == 0 ? bentoBig : bentoSmall;
+            AnimeAdapter.AnimeViewHolder h =
+                    (AnimeAdapter.AnimeViewHolder) a.createViewHolder(bento, AnimeAdapter.VIEW_TYPE_WIDE);
+            bentoCards[i] = h;
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) h.itemView.getLayoutParams();
+            if (i > 0) {
+                lp.leftMargin = (2 + (i - 1) % 2) * (wideW + px(16)) + px(8);
+                lp.topMargin = (i - 1) / 2 * (wideH + px(12)) + px(6);
+            }
+            h.itemView.setVisibility(View.INVISIBLE);
+            bento.addView(h.itemView, lp);
+        }
+        // Kartu besar: zoom lebih kecil agar tidak terpotong tepi.
+        TvFocusHelper.attachFocusScale(bentoCards[0].itemView, 1.03f, 6f);
+        bentoCards[0].tvTitle.setTextSize(22);
+        bentoCards[0].tvMeta.setTextSize(13);
+        ((ViewGroup) home).addView(bento, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 2 * (wideH + px(12))));
     }
 
-    private int gridContentWidth() {
-        // Lebar konten: layar dikurangi sidebar ringkas (88dp) atau hanya padding kiri-kanan (56dp).
-        return activity.getResources().getDisplayMetrics().widthPixels - Math.round((host.topMenu() ? 56 : 88) * density);
+    private void setClipForWide() {
+        ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) home.getLayoutParams();
+        lp.leftMargin = lp.rightMargin = grid ? -px(8) : 0;
+        home.setLayoutParams(lp);
+        ViewGroup parent = (ViewGroup) home.getParent();
+        parent.setClipChildren(!grid);
+        ((ViewGroup) parent.getParent()).setClipChildren(!grid);
+        ((ViewGroup) parent.getParent()).setClipToPadding(!grid);
     }
 
-    /**
-     * Lebar kartu Grid: selebar kolom dikurangi margin. Sengaja angka tetap, bukan MATCH_PARENT:
-     * di satu tahap ukur, baris bisa sempat selebar 0 dan kartu yang difokus lalu kehilangan fokus.
-     */
-    private int gridCardWidth(int innerWidth) {
-        // Lebar sementara (tahap ukur awal) diabaikan; pakai perkiraan dari lebar layar.
-        int est = gridContentWidth();
-        int w = innerWidth > est / 2 ? innerWidth - Math.round(12 * density) : est;
-        return w / gridSpan() - Math.round(10 * density);
+    /** Isi bento dari baris "Musim ini" (sorotan) dan "Tayang hari ini" (4 judul di sekitar jam sekarang). */
+    private void bindBento() {
+        if (!grid || bento == null) return;
+        List<JSONObject> season = rowItems("Musim ini"), today = rowItems("Tayang hari ini");
+        // 2 judul terakhir yang sudah tayang + 2 berikutnya; jadwal sudah terurut jam.
+        int aired = 0;
+        for (JSONObject o : today) if (o.optLong("airing_at") * 1000L <= System.currentTimeMillis()) aired++;
+        int from = Math.max(0, Math.min(aired - 2, today.size() - 4));
+        bindBentoCard(0, bentoBig, season.isEmpty() ? new ArrayList<>() : season.subList(0, 1), 0);
+        bentoSmall.setData(today.subList(from, Math.min(today.size(), from + 4)));
+        for (int i = 1; i < bentoCards.length; i++) {
+            bindBentoCard(i, bentoSmall, null, i - 1);
+        }
+        if (!season.isEmpty()) {
+            JSONObject o = season.get(0);
+            List<String> parts = new ArrayList<>();
+            String cnt = o.optString("eps_counter", "");
+            if (!cnt.isEmpty() && !cnt.startsWith("?")) parts.add("Ep " + cnt);
+            String dur = o.optString("duration", "").replace("m", "").trim();
+            if (!dur.isEmpty()) parts.add(dur + " mnt");
+            if (!o.optString("sub", "").isEmpty()) parts.add("SUB");
+            if (!parts.isEmpty()) bentoCards[0].tvMeta.setText(android.text.TextUtils.join(" · ", parts));
+            bentoCards[0].itemView.findViewById(R.id.tv_wide_kicker).setVisibility(View.VISIBLE);
+        }
+    }
+
+    private void bindBentoCard(int slot, AnimeAdapter a, List<JSONObject> data, int position) {
+        if (data != null) a.setData(data);
+        boolean has = position < a.getItemCount();
+        if (has) a.bindViewHolder(bentoCards[slot], position);
+        bentoCards[slot].itemView.setVisibility(has ? View.VISIBLE : View.INVISIBLE);
+    }
+
+    private List<JSONObject> rowItems(String title) {
+        for (Row r : rows) if (r.title.equals(title)) return r.items;
+        return new ArrayList<>();
+    }
+
+    private int bentoIndex(View v) {
+        if (v == null) return -1;
+        for (int i = 0; i < bentoCards.length; i++) {
+            if (bentoCards[i] != null && bentoCards[i].itemView == v) return i;
+        }
+        return -1;
+    }
+
+    private boolean bentoShown(int i) {
+        return grid && bentoCards[i] != null && bentoCards[i].itemView.getVisibility() == View.VISIBLE;
+    }
+
+    /** Fokus ke bento (kartu terakhir bila masih ada). @return false bila bento kosong. */
+    private boolean focusBento() {
+        if (!grid) return false;
+        for (int k = 0; k <= bentoCards.length; k++) {
+            int i = k == 0 ? lastBento : k - 1;
+            if (bentoShown(i)) {
+                setHeroCollapsed(false);
+                bentoCards[i].itemView.requestFocus();
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Kiri/kanan/atas/bawah di dalam bento; bawah dari baris terbawah ke "Lanjutkan menonton". */
+    private boolean handleBentoKey(int kc, int i) {
+        int to = -1;
+        switch (kc) {
+            case KeyEvent.KEYCODE_DPAD_LEFT:
+                if (i == 0) {
+                    if (!host.topMenu()) focusTop();
+                } else {
+                    to = i == 1 || i == 3 ? 0 : i - 1;
+                }
+                break;
+            case KeyEvent.KEYCODE_DPAD_RIGHT:
+                if (i == 0) to = 1;
+                else if (i == 1 || i == 3) to = i + 1;
+                break;
+            case KeyEvent.KEYCODE_DPAD_UP:
+                if (i >= 3) to = i - 2;
+                else focusTop();
+                break;
+            case KeyEvent.KEYCODE_DPAD_DOWN:
+                if ((i == 1 || i == 2) && bentoShown(i + 2)) {
+                    to = i + 2;
+                } else {
+                    lastBento = i;
+                    // Kolom di bawah kartu asal: besar/kiri -> 0, kartu kecil -> kolom 3 atau 4.
+                    int col = i == 0 ? 0 : 2 + (i - 1) % 2;
+                    focusRowAtX(0, col * (wideW + px(16)));
+                }
+                break;
+            default:
+                return false;
+        }
+        if (to >= 0 && bentoShown(to)) {
+            lastBento = to;
+            bentoCards[to].itemView.requestFocus();
+        }
+        return true;
     }
 
     private boolean hasHero() {
@@ -246,34 +384,33 @@ final class TvHomeRows {
         if (home == rv) return;
         heroEnabled = on;
         heroCollapsed = false;
-        ViewGroup g = (ViewGroup) home;
-        for (int i = 0; i < g.getChildCount(); i++) {
-            View c = g.getChildAt(i);
-            if (c != rv) c.setVisibility(on ? View.VISIBLE : View.GONE);
-        }
-        ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) rv.getLayoutParams();
-        if (rowsTopMargin < 0) rowsTopMargin = lp.topMargin;
-        lp.topMargin = on ? rowsTopMargin : 0;
-        rv.setLayoutParams(lp);
+        layoutHeader();
         heroItem = null;
         if (on) showHeroFromFocus();
     }
 
     private boolean heroCollapsed = false;
 
-    /** Sembunyikan hero dan naikkan baris ke atas (true), atau kembalikan hero (false). */
-    private void setHeroCollapsed(boolean collapsed) {
-        if (home == rv || !heroEnabled || collapsed == heroCollapsed) return;
-        heroCollapsed = collapsed;
+    /** Tampilkan hero atau bento sesuai mode dan status ciut, lalu atur posisi awal baris. */
+    private void layoutHeader() {
         ViewGroup g = (ViewGroup) home;
         for (int i = 0; i < g.getChildCount(); i++) {
             View c = g.getChildAt(i);
-            if (c != rv) c.setVisibility(collapsed ? View.INVISIBLE : View.VISIBLE);
+            if (c == rv) continue;
+            boolean on = c == bento ? grid : heroEnabled;
+            c.setVisibility(!on ? View.GONE : heroCollapsed ? View.INVISIBLE : View.VISIBLE);
         }
         ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) rv.getLayoutParams();
         if (rowsTopMargin < 0) rowsTopMargin = lp.topMargin;
-        lp.topMargin = collapsed ? 0 : rowsTopMargin;
+        lp.topMargin = heroCollapsed ? 0 : grid ? 2 * (wideH + px(12)) : heroEnabled ? rowsTopMargin : 0;
         rv.setLayoutParams(lp);
+    }
+
+    /** Sembunyikan hero/bento dan naikkan baris ke atas (true), atau kembalikan (false). */
+    private void setHeroCollapsed(boolean collapsed) {
+        if (home == rv || !(heroEnabled || grid) || collapsed == heroCollapsed) return;
+        heroCollapsed = collapsed;
+        layoutHeader();
     }
 
     private boolean isHeroButton(View v) {
@@ -792,6 +929,7 @@ final class TvHomeRows {
 
     private void applyRow(Row row, List<JSONObject> list) {
         row.items = list;
+        if (grid && (row.title.equals("Musim ini") || row.title.equals("Tayang hari ini"))) bindBento();
         int idx = shown.indexOf(row);
         if (list.isEmpty()) {
             if (idx >= 0) {
@@ -857,7 +995,7 @@ final class TvHomeRows {
         if (focusInSidebar && top) {
             if (kc != KeyEvent.KEYCODE_DPAD_DOWN) return false;
             if (hasHero() && heroPlay.getVisibility() == View.VISIBLE) heroPlay.requestFocus();
-            else focusRowCol(Math.min(lastRow, shown.size() - 1), lastCol);
+            else if (!focusBento()) focusRowCol(Math.min(lastRow, shown.size() - 1), lastCol);
             return true;
         }
         if (focusInSidebar) {
@@ -893,6 +1031,9 @@ final class TvHomeRows {
             return false;
         }
 
+        int slot = bentoIndex(focused);
+        if (slot >= 0) return handleBentoKey(kc, slot);
+
         int[] pos = positionOf(focused);
         if (pos == null) return false;
         int row = pos[0], col = pos[1];
@@ -903,8 +1044,6 @@ final class TvHomeRows {
                 || (inner != null && inner.getScrollState() != RecyclerView.SCROLL_STATE_IDLE))) {
             return true;
         }
-
-        if (grid) return handleGridKey(kc, row, col);
 
         switch (kc) {
             case KeyEvent.KEYCODE_DPAD_LEFT:
@@ -925,6 +1064,7 @@ final class TvHomeRows {
                     heroPlay.requestFocus();
                     return true;
                 }
+                if (target < 0 && focusBento()) return true;
                 if (target < 0 && top) {
                     focusTop();
                     return true;
@@ -943,73 +1083,6 @@ final class TvHomeRows {
     private void focusTop() {
         View target = host.sidebarTarget();
         if (target != null) target.requestFocus();
-    }
-
-    /** Grid: kiri/kanan dalam satu baris poster, atas/bawah per baris poster lalu ke kategori lain. */
-    private boolean handleGridKey(int kc, int row, int col) {
-        int span = gridSpan();
-        int size = shown.get(row).items.size();
-        switch (kc) {
-            case KeyEvent.KEYCODE_DPAD_LEFT:
-                if (col % span == 0) {
-                    if (!host.topMenu()) focusTop();
-                } else {
-                    focusRowCol(row, col - 1);
-                }
-                return true;
-            case KeyEvent.KEYCODE_DPAD_RIGHT:
-                if (col % span != span - 1 && col + 1 < size) focusRowCol(row, col + 1);
-                return true;
-            case KeyEvent.KEYCODE_DPAD_DOWN:
-                if (col + span < size) {
-                    focusRowCol(row, col + span);
-                } else if ((size - 1) / span > col / span) {
-                    focusRowCol(row, size - 1); // baris poster terakhir yang tidak penuh
-                } else if (row + 1 < shown.size()) {
-                    focusRowCol(row + 1, Math.min(col % span, shown.get(row + 1).items.size() - 1));
-                }
-                return true;
-            case KeyEvent.KEYCODE_DPAD_UP:
-                if (col >= span) {
-                    focusRowCol(row, col - span);
-                } else if (row > 0) {
-                    int prevSize = shown.get(row - 1).items.size();
-                    int lineStart = (prevSize - 1) / span * span;
-                    focusRowCol(row - 1, Math.min(lineStart + col, prevSize - 1));
-                } else if (hasHero() && heroPlay.getVisibility() == View.VISIBLE) {
-                    rv.removeCallbacks(heroFromFocus);
-                    showHeroFromFocus();
-                    heroPlay.requestFocus();
-                } else if (host.topMenu()) {
-                    focusTop();
-                }
-                return true;
-        }
-        return false;
-    }
-
-    /**
-     * Grid: taruh baris poster yang difokus di atas daftar. Baris pertama sebuah kategori
-     * ikut menampilkan judul kategori. Dilakukan sendiri karena satu kategori bisa lebih
-     * tinggi dari layar, dan pengukuran ulang daftar luar menelan gulir bawaan.
-     */
-    private void scrollGridLineToTop(int row, int col) {
-        RecyclerView inner = innerAt(row);
-        RecyclerView.ViewHolder vh = rv.findViewHolderForAdapterPosition(row);
-        if (inner == null || vh == null) return;
-        RecyclerView.ViewHolder card = inner.findViewHolderForAdapterPosition(col);
-        if (card == null) return;
-        int top;
-        if (col < gridSpan()) {
-            top = vh.itemView.getTop();
-        } else {
-            Rect r = new Rect();
-            card.itemView.getDrawingRect(r);
-            rv.offsetDescendantRectToMyCoords(card.itemView, r);
-            top = r.top - Math.round(10 * density);
-        }
-        int dy = top - rv.getPaddingTop();
-        if (dy != 0) rv.scrollBy(0, dy);
     }
 
     /** [baris, kolom] dari view yang difokus, atau null jika bukan kartu beranda. */
@@ -1064,13 +1137,6 @@ final class TvHomeRows {
         RecyclerView.ViewHolder card = inner.findViewHolderForAdapterPosition(col);
         if (card != null) {
             card.itemView.requestFocus();
-            if (grid) rv.post(() -> scrollGridLineToTop(row, col));
-        } else if (grid) {
-            rv.scrollToPosition(row);
-            inner.post(() -> {
-                RecyclerView.ViewHolder c = inner.findViewHolderForAdapterPosition(col);
-                if (c != null) c.itemView.requestFocus();
-            });
         } else {
             focusRowAtX(row, 0);
         }
@@ -1103,7 +1169,6 @@ final class TvHomeRows {
             h.row = r;
             h.title.setText(r.title);
             bindCount(h, r);
-            h.applyMode();
             if (h.items.getAdapter() != r.adapter) h.items.swapAdapter(r.adapter, false);
             if (r.scrollState != null) {
                 h.items.getLayoutManager().onRestoreInstanceState(r.scrollState);
@@ -1158,9 +1223,15 @@ final class TvHomeRows {
                 }
             };
             lm.setInitialPrefetchItemCount(8);
-            linear = lm;
             items.setLayoutManager(lm);
-            final int cardW = Math.round((phone ? 108 : 132) * density);
+            if (grid) {
+                // Judul baris sejajar dengan tepi kartu (margin 8dp).
+                View header = (View) title.getParent();
+                ViewGroup.MarginLayoutParams hlp = (ViewGroup.MarginLayoutParams) header.getLayoutParams();
+                hlp.leftMargin = hlp.rightMargin = px(8);
+                header.setLayoutParams(hlp);
+                items.setPadding(0, 0, 0, 0);
+            }
             if (phone) {
                 // Figma Phone: header 16sp medium + jumlah mono 12sp, tepi 16dp, jarak kartu 12dp.
                 View header = (View) title.getParent();
@@ -1172,61 +1243,9 @@ final class TvHomeRows {
                 items.setPadding(Math.round(10 * density), 0, Math.round(10 * density), 0);
                 v.setPadding(0, Math.round(16 * density), 0, 0);
             }
-            // Kartu dipakai bersama semua baris: Grid = selebar kolom, baris geser = 132dp.
-            items.addOnChildAttachStateChangeListener(new RecyclerView.OnChildAttachStateChangeListener() {
-                @Override
-                public void onChildViewAttachedToWindow(@NonNull View view) {
-                    ViewGroup.LayoutParams lp = view.getLayoutParams();
-                    int want = grid ? gridCardWidth(items.getWidth()) : cardW;
-                    if (lp != null && lp.width != want) lp.width = want;
-                }
-
-                @Override
-                public void onChildViewDetachedFromWindow(@NonNull View view) {}
-            });
-            // Sidebar dibuka/ditutup mengubah lebar kisi: sesuaikan lebar kartu yang sudah tampil.
-            items.addOnLayoutChangeListener((lv, l, t, r, b, ol, ot, or, ob) -> {
-                if (!grid || r - l == or - ol || r - l <= gridContentWidth() / 2) return;
-                int want = gridCardWidth(r - l);
-                boolean changed = false;
-                for (int i = 0; i < items.getChildCount(); i++) {
-                    ViewGroup.LayoutParams lp = items.getChildAt(i).getLayoutParams();
-                    if (lp.width != want) {
-                        lp.width = want;
-                        changed = true;
-                    }
-                }
-                if (changed) items.post(items::requestLayout);
-            });
             items.setRecycledViewPool(cardPool);
             items.setItemAnimator(null);
         }
 
-        private final LinearLayoutManager linear;
-        private GridLayoutManager gridLm;
-
-        /** Baris geser (Modern/Klasik) atau kisi tanpa gulir sendiri (Grid; gulir ikut daftar luar). */
-        void applyMode() {
-            if (grid) {
-                int span = gridSpan();
-                if (gridLm == null || gridLm.getSpanCount() != span) {
-                    gridLm = new GridLayoutManager(itemView.getContext(), span) {
-                        @Override
-                        public boolean canScrollVertically() {
-                            return false;
-                        }
-
-                        @Override
-                        public boolean requestChildRectangleOnScreen(@NonNull RecyclerView parent, @NonNull View child,
-                                                                     @NonNull Rect rect, boolean immediate, boolean focusedChildVisible) {
-                            return false; // daftar luar yang menggulir
-                        }
-                    };
-                }
-                if (items.getLayoutManager() != gridLm) items.setLayoutManager(gridLm);
-            } else if (items.getLayoutManager() != linear) {
-                items.setLayoutManager(linear);
-            }
-        }
     }
 }

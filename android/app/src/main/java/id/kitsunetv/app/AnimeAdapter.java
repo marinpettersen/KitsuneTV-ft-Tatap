@@ -153,6 +153,15 @@ public class AnimeAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> 
         return m.toString();
     }
 
+    // Kartu lanskap Grid bento TV: gambar penuh dengan teks di atasnya. 0 = kartu poster biasa.
+    static final int VIEW_TYPE_WIDE = 2;
+    private int wideWidthPx = 0, wideHeightPx = 0;
+
+    void setWideCard(int widthPx, int heightPx) {
+        wideWidthPx = widthPx;
+        wideHeightPx = heightPx;
+    }
+
     public void setCompactCard(int widthPx, int posterHeightPx) {
         compactWidthPx = widthPx;
         compactPosterHeightPx = posterHeightPx;
@@ -176,7 +185,8 @@ public class AnimeAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> 
 
     @Override
     public int getItemViewType(int position) {
-        return isHeader(position) ? VIEW_TYPE_HEADER : VIEW_TYPE_ANIME;
+        if (isHeader(position)) return VIEW_TYPE_HEADER;
+        return wideWidthPx > 0 ? VIEW_TYPE_WIDE : VIEW_TYPE_ANIME;
     }
 
     @NonNull
@@ -185,6 +195,13 @@ public class AnimeAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> 
         if (viewType == VIEW_TYPE_HEADER) {
             View view = LayoutInflater.from(context).inflate(R.layout.item_lane_header, parent, false);
             return new HeaderViewHolder(view);
+        } else if (viewType == VIEW_TYPE_WIDE) {
+            View view = LayoutInflater.from(context).inflate(R.layout.item_home_wide, parent, false);
+            view.getLayoutParams().width = wideWidthPx;
+            view.getLayoutParams().height = wideHeightPx;
+            AnimeViewHolder vh = new AnimeViewHolder(view);
+            ((View) vh.ivPoster.getParent()).setClipToOutline(true);
+            return vh;
         } else {
             View view = LayoutInflater.from(context).inflate(
                     phone ? R.layout.item_anime_card_phone : R.layout.item_anime_card, parent, false);
@@ -240,6 +257,11 @@ public class AnimeAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> 
         }
 
         AnimeViewHolder holder = (AnimeViewHolder) rawHolder;
+        if (holder.getItemViewType() == VIEW_TYPE_WIDE) {
+            bindWide(holder, item);
+            bindActions(holder, item);
+            return;
+        }
         String title = item.optString("title", "Tanpa Judul");
         String poster = item.optString("poster", "");
         String sub = item.optString("sub", "");
@@ -417,6 +439,12 @@ public class AnimeAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> 
         org.json.JSONArray genresArr = item.optJSONArray("genres");
         String genresStr = genresArr != null ? genresArr.toString() : "";
 
+        bindActions(holder, item);
+        if (phone) applyPhoneStyle(holder, item);
+    }
+
+    /** Klik = detail; tekan lama = opsi kartu (bila dinyalakan). */
+    private void bindActions(AnimeViewHolder holder, JSONObject item) {
         boolean withOptions = options != null && optionsEnabled;
         if (withOptions) {
             holder.itemView.setOnLongClickListener(v -> { options.onOptions(item); return true; });
@@ -428,13 +456,63 @@ public class AnimeAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> 
             boolean showMore = withOptions && !TvFocusHelper.isTv(context);
             holder.ivMore.setVisibility(showMore ? View.VISIBLE : View.GONE);
             holder.ivMore.setOnClickListener(showMore ? v -> options.onOptions(item) : null);
-            if (showMore) holder.tvBadgeScore.setVisibility(View.GONE);
+            if (showMore && holder.tvBadgeScore != null) holder.tvBadgeScore.setVisibility(View.GONE);
         }
         holder.itemView.setOnClickListener(v -> {
             HapticHelper.performClick(v);
             context.startActivity(detailIntent(context, item));
         });
-        if (phone) applyPhoneStyle(holder, item);
+    }
+
+    /**
+     * Kartu lanskap Grid bento: "Ep 9 · sisa 09:12" untuk riwayat, jam tayang + badge "Baru" untuk
+     * jadwal, selain itu "★ 8.7 · TV · 10 eps". Teks selalu di atas scrim gelap.
+     */
+    private void bindWide(AnimeViewHolder h, JSONObject item) {
+        h.tvTitle.setText(item.optString("title", "Tanpa Judul"));
+        int episode = item.optInt("episode", 0);
+        boolean history = item.has("played_at");
+        boolean scheduled = item.has("airing_at");
+        boolean newEp = history && episode > 0 && item.optBoolean("new_episode", false);
+        boolean aired = scheduled && item.optLong("airing_at") * 1000L <= System.currentTimeMillis();
+
+        h.tvBadgeEp.setVisibility(scheduled && episode > 0 ? View.VISIBLE : View.GONE);
+        h.tvBadgeEp.setText("Ep " + episode);
+        h.tvBadgeNew.setVisibility(newEp || aired ? View.VISIBLE : View.GONE);
+
+        long pos = history ? item.optLong("progress", 0) : 0;
+        long dur = history ? item.optLong("duration", 0) : 0;
+        boolean partial = pos > 0 && dur > pos;
+        h.pbEpProgress.setVisibility(partial ? View.VISIBLE : View.GONE);
+        if (partial) h.pbEpProgress.setProgress((int) (1000L * pos / dur));
+
+        String time = item.optString("time", "");
+        String meta;
+        if (history) {
+            meta = newEp ? "Ep " + (episode + 1) + " baru"
+                    : "Ep " + episode + (partial ? " · sisa " + mmss2(dur - pos) : "");
+        } else if (!time.isEmpty()) {
+            meta = time.endsWith("WIB") ? time : time + " WIB";
+        } else {
+            meta = browseMeta(item.optDouble("score", 0), item.optString("type", ""),
+                    item.optString("eps", ""), item.optString("eps_counter", ""), item.optString("year", ""));
+        }
+        h.tvMeta.setText(meta);
+        h.tvMeta.setCompoundDrawablesRelativeWithIntrinsicBounds(
+                !history && !time.isEmpty() ? R.drawable.ic_clock_small : 0, 0, 0, 0);
+
+        ImageLoader.load(wideImage(item), h.ivPoster, 480, 270);
+    }
+
+    /** Banner lanskap AniList bila ada, selain itu cover resolusi tinggi yang dipotong. */
+    static String wideImage(JSONObject item) {
+        String img = item.optString("banner", "");
+        if (img.isEmpty()) img = item.optString("poster_hd", "");
+        if (img.isEmpty()) {
+            img = item.optString("poster", "").replace("/cover/medium/", "/cover/large/")
+                    .replace("/cover/small/", "/cover/large/");
+        }
+        return img;
     }
 
     private static String mmss2(long sec) {
