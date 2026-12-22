@@ -593,6 +593,14 @@ public class DetailActivity extends Activity {
         }).start();
     }
 
+    private static byte[] readAllBytesCompat(java.io.InputStream in) throws java.io.IOException {
+        java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+        byte[] buf = new byte[4096];
+        int n;
+        while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
+        return bo.toByteArray();
+    }
+
     /** Ringkasan di header episode TV: legenda + "N / M ditonton". */
     private void updateWatchedSummary() {
         if (!newTvLayout && !phone) return;
