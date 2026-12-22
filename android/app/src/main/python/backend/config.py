@@ -23,7 +23,7 @@ try:
 except Exception:
     pass
 
-# Sinkron antar perangkat (Supabase milik pemilik fork). Publishable key memang boleh publik:
+# Sinkron antar perangkat (Supabase milik pemilik proyek). Publishable key memang boleh publik:
 # baris hanya bisa dibaca pemegang kode sinkron (RLS, supabase/migrations/*_sync_items.sql).
 SYNC_URL = os.getenv("KITSUNETV_SYNC_URL", "https://slsmjnphuheghmomlaye.supabase.co")
 SYNC_KEY = os.getenv("KITSUNETV_SYNC_KEY", "sb_publishable_cFP9pQNlbpf6apvlCyozsQ_3TAhEomT")

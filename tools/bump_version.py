@@ -37,6 +37,13 @@ SEMVER_REGEX = re.compile(
 )
 
 
+# Versi direset ke 0.1.0. Android menolak versionCode yang turun, jadi semua kode diberi offset.
+# Harus sama dengan parseVersionCode() di android/app/build.gradle.
+VERSION_CODE_OFFSET = 100000
+# Rilis penomoran lama: nomornya lebih besar, tetapi selalu lebih tua dari versi sekarang.
+LEGACY_VERSIONS = ("2.12.8", "3.0.0", "3.1.0", "4.0.0")
+
+
 def get_current_version() -> str:
     if os.path.exists(VERSION_FILE):
         with open(VERSION_FILE, "r", encoding="utf-8") as f:
@@ -60,7 +67,14 @@ def parse_semver(v_str: str):
 
 def calculate_version_code(v_str: str) -> int:
     major, minor, patch, _, _ = parse_semver(v_str)
-    return (major * 10000) + (minor * 100) + patch
+    return VERSION_CODE_OFFSET + (major * 10000) + (minor * 100) + patch
+
+
+def is_release_ahead(release: str, current: str) -> bool:
+    """True bila rilis publik di README lebih baru daripada VERSION."""
+    if release in LEGACY_VERSIONS:
+        return False
+    return calculate_version_code(release) > calculate_version_code(current)
 
 
 def bump(category: str, current: str) -> str:
@@ -248,12 +262,10 @@ def check_consistency():
                 readme_ver = m1.group(1)
                 try:
                     parse_semver(readme_ver)
-                    curr_code = calculate_version_code(curr)
-                    readme_code = calculate_version_code(readme_ver)
-                    if readme_code > curr_code:
+                    if is_release_ahead(readme_ver, curr):
                         errors.append(f"README.md memuat versi v{readme_ver} yang lebih tinggi dari VERSION v{curr}!")
                     else:
-                        status_tag = "Latest Public" if readme_code < curr_code else "Synchronized"
+                        status_tag = "Latest Public" if readme_ver != curr else "Synchronized"
                         print(f" ✓ README.md: download links 'v{readme_ver}' ({status_tag})")
                 except Exception as e:
                     errors.append(f"README.md download links memuat versi tidak valid: {e}")

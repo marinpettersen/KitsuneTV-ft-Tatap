@@ -99,20 +99,6 @@ python3 tools/build_windows_portable.py
   - Mengunduh Python 3.11 Embeddable x64 resmi dan mengompilasi launcher native Go `Kitsune.exe`.
   - **Pencegahan Konflik Dependensi (Pydantic / Pydantic-Core):** Selalu pasang wheel murni melalui `pip install --target ... --platform win_amd64 --python-version 311 --only-binary=:all:`. Jangan pernah mengekstrak wheel dari folder cache campuran via `glob.glob()`, karena versi pustaka lama dapat menimpa versi baru dan memicu crash `SystemError: The installed pydantic-core version is incompatible with current pydantic`.
 
-### Migrasi Variabel Lingkungan Legacy
-
-Nama variabel lingkungan lama tidak dibaca lagi oleh runtime. Perbarui `.env`, skrip, dan konfigurasi CI eksternal secara manual:
-
-| Nama lama | Nama KitsuneTV |
-| --- | --- |
-| `TATAP_DATABASE_PATH` | `KITSUNETV_DATABASE_PATH` |
-| `TATAP_CACHE_DIR` | `KITSUNETV_CACHE_DIR` |
-| `TATAP_SYNC_URL` | `KITSUNETV_SYNC_URL` |
-| `TATAP_SYNC_KEY` | `KITSUNETV_SYNC_KEY` |
-| `TATAP_IS_TV` | `KITSUNETV_IS_TV` |
-
-Preferensi Android, penyimpanan browser, pengaturan SQLite, serta direktori data/state Linux yang dimiliki aplikasi dimigrasikan sekali saat aplikasi pertama kali berjalan setelah pembaruan. Identifier lama di kode hanya boleh muncul sebagai sumber migrasi satu kali.
-
 ### 3. Build & Sign Android Production APK (Mandatory Signed APK Only)
 Setiap rilis publik Android (baik varian Mobile maupun Android TV) **MUTLAK WAJIB berstatus Signed APK resmi** (bukan APK debug, mentah, atau unsigned):
 1. **Konfigurasi Signing Otomatis di Gradle:**
@@ -170,6 +156,9 @@ Setiap rilis publik Android (baik varian Mobile maupun Android TV) **MUTLAK WAJI
 > - [x] Build ulang dan verifikasi ke-4 berkas rilis resmi (`dist/`)
 > - [x] Buat git commit dan tag `v<VERSION>` serta rilis publik GitHub
 >
+> [!IMPORTANT]
+> **Penomoran diulang dari 0.1.0 (keputusan pemilik proyek).** Rilis 2.12.8 sampai 4.0.0 adalah penomoran lama. `versionCode` Android memakai offset `100000` (`VERSION_CODE_OFFSET` di `tools/bump_version.py` dan `parseVersionCode` di `android/app/build.gradle`); offset ini tidak boleh dihapus. Daftar rilis lama (`LEGACY_VERSIONS`) di `backend/main.py`, salinan Chaquopy, `AppUpdateManager.java`, dan `tools/bump_version.py` tidak pernah ditawarkan sebagai pembaruan. Tag `v2.12.8`, `v3.0.0`, `v3.1.0`, dan `v4.0.0` sudah terpakai, jadi nomor itu harus dilewati kelak.
+
 ### Standar Aset Release Publik (Protokol Ketat "Hanya 4 Aset Resmi")
 > [!CAUTION]
 > **ATURAN MUTLAK / PATENT RULES UNTUK SETIAP AGENT:**

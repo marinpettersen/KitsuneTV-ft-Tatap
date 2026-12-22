@@ -33,6 +33,8 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -45,6 +47,8 @@ import java.util.Locale;
 public class AppUpdateManager {
 
     public static final int REQUEST_CODE_INSTALL_PERMISSION = 7129;
+    // Rilis dari penomoran lama (sama dengan backend): bukan pembaruan untuk 0.x dan seterusnya.
+    private static final List<String> LEGACY_VERSIONS = Arrays.asList("2.12.8", "3.0.0", "3.1.0", "4.0.0");
     private static volatile AppUpdateManager instance;
 
     private volatile boolean isChecking = false;
@@ -296,7 +300,7 @@ public class AppUpdateManager {
             data.put("body", notes != null ? notes : "");
             data.put("release_url", htmlUrl != null ? htmlUrl : ("https://github.com/marinpettersen/KitsuneTV/releases/tag/" + tag));
 
-            boolean hasUpdate = compareSemVer(latestVer, installedVer) > 0;
+            boolean hasUpdate = !LEGACY_VERSIONS.contains(latestVer) && compareSemVer(latestVer, installedVer) > 0;
             data.put("has_update", hasUpdate);
 
             JSONObject assets = new JSONObject();

@@ -25,16 +25,9 @@ export PYTHONHOME="${HERE}/usr"
 export PYTHONPATH="${HERE}/usr/lib/python3.11/site-packages:${HERE}/backend:${PYTHONPATH}"
 export PYTHONUNBUFFERED=1
 
-# Storage directory (writable); migrate legacy data once if the new location is absent.
+# Storage directory (writable)
 DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
-LEGACY_DATA_DIR="${DATA_HOME}/tatap"
 DATA_DIR="${DATA_HOME}/kitsunetv"
-if [ ! -e "$DATA_DIR" ] && [ ! -L "$DATA_DIR" ] && [ -d "$LEGACY_DATA_DIR" ]; then
-    if ! mv "$LEGACY_DATA_DIR" "$DATA_DIR"; then
-        echo "KitsuneTV: legacy data migration failed; keeping data at $LEGACY_DATA_DIR" >&2
-        DATA_DIR="$LEGACY_DATA_DIR"
-    fi
-fi
 mkdir -p "${DATA_DIR}/cache"
 export KITSUNETV_DATABASE_PATH="${DATA_DIR}/anime.db"
 export KITSUNETV_CACHE_DIR="${DATA_DIR}/cache"

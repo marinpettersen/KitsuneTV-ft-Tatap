@@ -252,6 +252,9 @@ def test_call_gtx_translate_modes(monkeypatch):
     asyncio.set_event_loop(loop)
 
     async def fake_run_in_executor(executor, func):
+        # asyncio.to_thread (perapian cue) juga lewat sini: jalankan apa adanya
+        if getattr(func, "args", None) and func.args[0] is T.sanitize_cues_with_context:
+            return func()
         return fake_fetch_sync(None)
 
     monkeypatch.setattr(loop, "run_in_executor", fake_run_in_executor)

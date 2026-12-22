@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse, FileResponse, Response, StreamingRes
 from fastapi.staticfiles import StaticFiles
 from contextlib import asynccontextmanager
 from config import APP_PORT, APP_HOST, HI_BASE, HI_UA
-from database import init_db, get_search_cache, set_search_cache, get_episode_cache, get_episode_cache_modes, set_episode_cache, update_episode_cache_skip_times, delete_episode_cache, clear_episode_cache_for_slug, get_cached_episode, cache_episode, add_history, get_history, remove_history, clear_history, save_progress, get_progress, clear_progress, get_watched_episodes, get_watched_titles, set_episodes_watched, get_progress_map, _is_watched_row, add_bookmark, remove_bookmark, get_bookmarks, is_bookmarked, clear_bookmarks, get_setting, get_settings_bulk, set_setting, get_browse_cache, set_browse_cache, get_slug_map, set_slug_map, get_mal_map, set_mal_map, get_subtitle_cache, set_subtitle_cache, delete_subtitle_cache, clear_os_merge_subtitle_cache, get_today_char_count, add_today_char_count
+from database import init_db, get_search_cache, set_search_cache, get_episode_cache, get_episode_cache_modes, set_episode_cache, update_episode_cache_skip_times, delete_episode_cache, clear_episode_cache_for_slug, get_cached_episode, cache_episode, add_history, get_history, remove_history, clear_history, save_progress, get_progress, clear_progress, get_watched_episodes, get_history_episode, get_watched_titles, set_episodes_watched, get_progress_map, _is_watched_row, add_bookmark, remove_bookmark, get_bookmarks, is_bookmarked, clear_bookmarks, get_setting, get_settings_bulk, set_setting, get_browse_cache, set_browse_cache, get_slug_map, set_slug_map, get_mal_map, set_mal_map, get_subtitle_cache, set_subtitle_cache, delete_subtitle_cache, clear_os_merge_subtitle_cache, get_today_char_count, add_today_char_count
 from api import hianime as hi
 from api import anilist as al
 from api import otakudesu as otaku
@@ -253,6 +253,9 @@ async def ping():
 async def get_version():
     return ok({"version": CURRENT_VERSION})
 
+# Rilis dari penomoran lama. Tidak pernah ditawarkan sebagai pembaruan untuk 0.x dan seterusnya.
+LEGACY_VERSIONS = ("2.12.8", "3.0.0", "3.1.0", "4.0.0")
+
 @app.get("/api/update/check")
 async def check_update(force: bool = False):
     """Pemeriksaan pembaruan versi KitsuneTV secara on-demand via GitHub Releases API & Multi-Tier Fallback.
@@ -274,6 +277,10 @@ async def check_update(force: bool = False):
             m = re.match(r"^\d+", part)
             nums.append(int(m.group(0)) if m else 0)
         return tuple(nums)
+
+    def is_newer(latest):
+        # Rilis lama bernomor lebih besar tetapi lebih tua dari penomoran baru (mulai 0.1.0).
+        return latest not in LEGACY_VERSIONS and parse_ver(latest) > parse_ver(curr_clean)
 
     def build_official_assets(ver_clean):
         tag = f"v{ver_clean}" if not ver_clean.startswith("v") else ver_clean
@@ -305,7 +312,7 @@ async def check_update(force: bool = False):
             latest_clean = re.sub(r"^v", "", tag_name)
             has_update = False
             try:
-                has_update = parse_ver(latest_clean) > parse_ver(curr_clean)
+                has_update = is_newer(latest_clean)
             except Exception:
                 has_update = latest_clean != curr_clean and bool(latest_clean)
 
@@ -364,7 +371,7 @@ async def check_update(force: bool = False):
                     tag_name = f"v{latest_clean}"
                     has_update = False
                     try:
-                        has_update = parse_ver(latest_clean) > parse_ver(curr_clean)
+                        has_update = is_newer(latest_clean)
                     except Exception:
                         has_update = latest_clean != curr_clean and bool(latest_clean)
 
@@ -403,7 +410,7 @@ async def check_update(force: bool = False):
                 latest_clean = re.sub(r"^v", "", latest_clean)
                 has_update = False
                 try:
-                    has_update = parse_ver(latest_clean) > parse_ver(curr_clean)
+                    has_update = is_newer(latest_clean)
                 except Exception:
                     has_update = latest_clean != curr_clean and bool(latest_clean)
 
@@ -3062,7 +3069,7 @@ async def _get_validated_subtitle_cache(key: str, lang: str = "id", ttl: int = 7
             return None
         if (lang or "").lower() == "id":
             from api.translate import apply_universal_lexicon_id
-            hit = apply_universal_lexicon_id(hit)
+            hit = await asyncio.to_thread(apply_universal_lexicon_id, hit)
         return hit
     return None
 
@@ -3730,7 +3737,7 @@ async def _opensubtitles_merge_sub_job(
     # 3. Jika subtitle eksternal Bahasa Indonesia ditemukan, lakukan Smart Merge
     if ext_cues and target_lang == "id":
         # Jalankan Smart Scene Detector untuk kata ganti (saya vs aku)
-        ext_cues = automate_opensubtitles_pronouns(ext_cues, target_lang="id")
+        ext_cues = await asyncio.to_thread(automate_opensubtitles_pronouns, ext_cues, target_lang="id")
 
         offset = estimate_optimal_offset(builtin_cues, ext_cues) if builtin_cues else 0.0
         translated_gaps = {}
@@ -3746,7 +3753,8 @@ async def _opensubtitles_merge_sub_job(
                 except Exception:
                     pass
 
-        merged_cues, stats = merge_opensubtitles_with_builtin(
+        merged_cues, stats = await asyncio.to_thread(
+            merge_opensubtitles_with_builtin,
             builtin_cues=builtin_cues,
             os_cues=ext_cues,
             merge_mode="hybrid",
@@ -3898,7 +3906,7 @@ async def api_merge_external_subtitle(body: dict = None):
             return fail("File subtitle kosong atau tidak valid")
 
         if target_lang == "id":
-            ext_cues = automate_opensubtitles_pronouns(ext_cues, target_lang="id")
+            ext_cues = await asyncio.to_thread(automate_opensubtitles_pronouns, ext_cues, target_lang="id")
 
         builtin_cues = []
         if base_sub_url and base_sub_url.startswith("http"):
@@ -3921,7 +3929,8 @@ async def api_merge_external_subtitle(body: dict = None):
                 except Exception:
                     pass
 
-        merged_cues, stats = merge_opensubtitles_with_builtin(
+        merged_cues, stats = await asyncio.to_thread(
+            merge_opensubtitles_with_builtin,
             builtin_cues=builtin_cues,
             os_cues=ext_cues,
             merge_mode="hybrid",
@@ -4359,7 +4368,8 @@ async def list_watched_titles():
 async def list_watched_episodes(slug: str = Query("")):
     if not slug:
         return fail("Slug wajib diisi")
-    return ok({"slug": slug, "episodes": await get_watched_episodes(slug)})
+    return ok({"slug": slug, "episodes": await get_watched_episodes(slug),
+               "history_episode": await get_history_episode(slug)})
 
 @app.post("/api/progress/watched")
 async def mark_watched_episodes(body: dict = None):

@@ -162,10 +162,6 @@ async def init_db():
             pass
         await db.execute("""CREATE TABLE IF NOT EXISTS settings(
             key TEXT PRIMARY KEY, value TEXT)""")
-        # Move the translation preference once, preserving an already-migrated value.
-        await db.execute("""INSERT OR IGNORE INTO settings(key, value)
-            SELECT 'kitsunetv_translate', value FROM settings WHERE key = 'tatap_translate'""")
-        await db.execute("DELETE FROM settings WHERE key = 'tatap_translate'")
         await db.execute("""CREATE TABLE IF NOT EXISTS browse_cache(
             key TEXT PRIMARY KEY, payload TEXT, fetched_at INTEGER)""")
         await db.execute("""CREATE TABLE IF NOT EXISTS slug_map(
@@ -560,6 +556,16 @@ async def get_watched_episodes(slug: str):
         async with db.execute("SELECT episode, progress, duration FROM watch_progress WHERE slug=?", (slug,)) as cur:
             rows = await cur.fetchall()
     return sorted(int(r[0]) for r in rows if _is_watched_row(int(r[1] or 0), int(r[2] or 0)))
+
+
+async def get_history_episode(slug: str) -> int:
+    """Episode terakhir judul ini menurut riwayat tontonan (0 bila tidak ada)."""
+    if not slug:
+        return 0
+    async with _connect_db() as db:
+        async with db.execute("SELECT episode FROM watch_history WHERE slug=? ORDER BY played_at DESC LIMIT 1", (slug,)) as cur:
+            row = await cur.fetchone()
+    return int(row[0] or 0) if row else 0
 
 
 async def get_watched_titles(limit=200):
