@@ -17,6 +17,7 @@ TERM_JS = FRONTEND_DIR / "js" / "term.js"
 APP_JS = FRONTEND_DIR / "js" / "app.js"
 INDEX_HTML = FRONTEND_DIR / "index.html"
 MAIN_ACTIVITY = REPO_ROOT / "android" / "app" / "src" / "main" / "java" / "id" / "kitsunetv" / "app" / "MainActivity.java"
+PLAYER_ACTIVITY = REPO_ROOT / "android" / "app" / "src" / "main" / "java" / "id" / "kitsunetv" / "app" / "PlayerActivity.java"
 
 
 def test_tv_navigation_manager_zero_orphan_focus_and_history_stack():
@@ -165,6 +166,33 @@ def test_tv_catalog_pagination_dpad_navigation_and_isolation():
     assert "if (TvFocusHelper.isTv(MainActivity.this))" in activity_java
     assert "btnNextPage.setFocusable(canNext);" in activity_java
     assert "btnPrevPage.setFocusable(currentPage > 1);" in activity_java
+
+
+def test_tv_player_dpad_down_from_time_bar_lands_on_play_pause():
+    """DPAD_DOWN dari bar waktu di player TV mendarat di tombol putar/jeda, bukan pil kualitas."""
+    content = PLAYER_ACTIVITY.read_text(encoding="utf-8")
+    anchor = content.index("boolean timeBarShown = timeBarDown != null")
+    block = content[anchor:anchor + 4000]
+
+    center_start = block.index("if (isCenterRowFocused()) {")
+    time_bar_start = block.index("if (curFocusDown != null && timeBarDown != null")
+    center_branch = block[center_start:time_bar_start]
+    time_bar_branch = block[time_bar_start:time_bar_start + 900]
+
+    # Putar/jeda ada di atas bar waktu: datang dari atas turun ke bar waktu,
+    # datang dari bar waktu lanjut ke baris bawah (tidak bolak-balik).
+    assert "if (timeBarShown && !downFromTimeBar)" in center_branch
+    assert center_branch.index("timeBarDown.requestFocus()") < center_branch.index("firstBottomRowItem()")
+    assert "downFromTimeBar = true;" in time_bar_branch
+    # Penanda direset saat tombol Atas dan saat kontrol disembunyikan.
+    assert "case KeyEvent.KEYCODE_DPAD_UP:\n                    downFromTimeBar = false;" in content
+    assert "if (!isVisible) downFromTimeBar = false;" in content
+
+    # Bar waktu turun ke tombol putar/jeda lebih dulu, pil kualitas hanya cadangan.
+    pause_idx = time_bar_branch.index("btnExoPlayPause.requestFocus()")
+    fallback_idx = time_bar_branch.index("firstBottomRowItem()")
+    assert pause_idx < fallback_idx
+    assert "btnExoPlayPause.isEnabled()" in time_bar_branch[:pause_idx]
 
 
 def test_desktop_player_key_typing_isolation():
